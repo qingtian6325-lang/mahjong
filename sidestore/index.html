@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>打麻将 · SideStore / AltStore 自动更新源</title>
+  <link rel="icon" type="image/png" href="./icon.png" />
+  <style>
+    :root {
+      --bg-1: #072617;
+      --bg-2: #0d4a31;
+      --card: rgba(9, 36, 24, 0.92);
+      --gold: #d8af4e;
+      --gold-hi: #ffe58f;
+      --text: #fdf6e3;
+      --muted: rgba(253, 246, 227, 0.72);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "SF Pro Text", "Segoe UI", sans-serif;
+      color: var(--text);
+      background: radial-gradient(circle at top, var(--bg-2), var(--bg-1) 70%);
+      display: flex;
+      justify-content: center;
+      padding: 28px 16px 48px;
+    }
+    .wrap {
+      width: 100%;
+      max-width: 620px;
+    }
+    .hero {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .hero img {
+      width: 78px;
+      height: 78px;
+      border-radius: 18px;
+      border: 2px solid var(--gold);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+    h1 {
+      margin: 0 0 4px;
+      font-size: 24px;
+      color: var(--gold-hi);
+      letter-spacing: 1px;
+    }
+    .sub {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .card {
+      background: var(--card);
+      border: 1.5px solid rgba(216, 175, 78, 0.55);
+      border-radius: 16px;
+      padding: 18px;
+      margin-bottom: 14px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+    }
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 15px;
+      color: var(--gold-hi);
+    }
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    @media (max-width: 480px) {
+      .btn-row { grid-template-columns: 1fr; }
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 14px;
+      cursor: pointer;
+      border: 1.4px solid var(--gold-hi);
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary {
+      background: linear-gradient(135deg, #d97706, #b45309);
+      color: #fff8dc;
+    }
+    .btn-secondary {
+      background: linear-gradient(135deg, #059669, #065f46);
+      color: #fff8dc;
+      border-color: #6ee7b7;
+    }
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--gold-hi);
+      border-color: rgba(216, 175, 78, 0.55);
+      width: 100%;
+      margin-top: 10px;
+    }
+    .url-box {
+      background: rgba(0, 0, 0, 0.36);
+      border: 1px solid rgba(216, 175, 78, 0.4);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+      color: #a7f3d0;
+      word-break: break-all;
+    }
+    ol {
+      margin: 8px 0 0;
+      padding-left: 20px;
+      line-height: 1.75;
+      font-size: 13.5px;
+      color: var(--text);
+    }
+    .meta {
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 10px;
+      background: rgba(16, 185, 129, 0.2);
+      border: 1px solid rgba(110, 231, 183, 0.55);
+      color: #6ee7b7;
+      font-size: 11.5px;
+      font-weight: 700;
+      margin-right: 6px;
+    }
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #064e3b;
+      color: #fff8dc;
+      border: 1px solid var(--gold-hi);
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <img src="./icon.png" alt="打麻将图标" />
+      <div>
+        <h1>打麻将 · 自动更新源</h1>
+        <p class="sub">Official SideStore / AltStore Source · <code>com.qingtian.mahjong</code></p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>🚀 一键订阅自动更新（推荐）</h2>
+      <div class="url-box" id="sourceUrl">https://qingtian6325-lang.github.io/mahjong/sidestore/apps.json</div>
+      <div class="btn-row">
+        <a class="btn btn-primary" href="sidestore://source?url=https://qingtian6325-lang.github.io/mahjong/sidestore/apps.json">✨ 一键添加到 SideStore</a>
+        <a class="btn btn-secondary" href="altstore://source?url=https://qingtian6325-lang.github.io/mahjong/sidestore/apps.json">📲 一键添加到 AltStore</a>
+      </div>
+      <button class="btn btn-ghost" id="btnCopy" type="button">📋 复制源地址（手动粘贴到 Sources → +）</button>
+    </div>
+
+    <div class="card" id="latestCard">
+      <h2>📦 最新版本</h2>
+      <div class="meta" id="latestInfo">正在读取最新版本信息...</div>
+    </div>
+
+    <div class="card">
+      <h2>📖 使用步骤（与 Mimi Money 相同）</h2>
+      <ol>
+        <li>点击上方 <strong>「一键添加到 SideStore」</strong>，或打开 <strong>SideStore</strong> → <strong>Sources</strong> → 点击右上角 <strong>+</strong> 并粘贴上方源地址。</li>
+        <li>在源列表找到 <strong>「打麻将」</strong>（Bundle ID: <code>com.qingtian.mahjong</code>）点击安装。</li>
+        <li>以后每次推送新版本，GitHub Actions 会自动编译 IPA 并同步更新 <code>apps.json</code>，SideStore 自动收到更新提醒，点一下即可无损升级（保留全部本地战绩与设置）。</li>
+      </ol>
+      <p class="meta" style="margin-top:10px;">
+        网页直玩版：<a href="https://qingtian6325-lang.github.io/mahjong/" style="color:var(--gold-hi);">https://qingtian6325-lang.github.io/mahjong/</a>
+      </p>
+    </div>
+  </div>
+  <div class="toast" id="toast">已复制 SideStore 源地址！</div>
+
+  <script>
+    (function () {
+      var url = 'https://qingtian6325-lang.github.io/mahjong/sidestore/apps.json';
+      document.getElementById('btnCopy').addEventListener('click', function () {
+        if (navigator.clipboard) {
+          navigator.clipboard.writeText(url).then(showToast);
+        } else {
+          showToast();
+        }
+      });
+      function showToast() {
+        var t = document.getElementById('toast');
+        t.classList.add('show');
+        setTimeout(function () { t.classList.remove('show'); }, 2000);
+      }
+      fetch('./apps.json?t=' + Date.now())
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          var app = data.apps && data.apps[0];
+          var latest = app && app.versions && app.versions[0];
+          if (!latest) return;
+          var mb = (latest.size / 1048576).toFixed(2);
+          document.getElementById('latestInfo').innerHTML =
+            '<div style="margin-bottom:6px;">' +
+            '<span class="pill">v' + latest.version + (latest.buildVersion ? ' (build ' + latest.buildVersion + ')' : '') + '</span>' +
+            '<span class="pill">' + mb + ' MB</span>' +
+            '<span class="pill">iOS ' + (latest.minOSVersion || '15.0') + '+</span>' +
+            '</div>' +
+            '<div style="color:#fdf6e3;margin-bottom:8px;">' + latest.localizedDescription + '</div>' +
+            '<a href="' + latest.downloadURL + '" style="color:#ffe58f;font-weight:700;">⬇️ 直接下载 IPA（' + latest.version + '）</a>';
+        })
+        .catch(function () {
+          document.getElementById('latestInfo').textContent = '请点击上方链接查看 GitHub Releases 最新版本。';
+        });
+    })();
+  </script>
+</body>
+</html>

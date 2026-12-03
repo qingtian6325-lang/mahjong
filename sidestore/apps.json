@@ -1,0 +1,58 @@
+{
+  "name": "打麻将 · 豪华翡翠雀馆",
+  "identifier": "com.qingtian.mahjong.source",
+  "subtitle": "Official SideStore & AltStore source for 打麻将 (Mahjong Master).",
+  "description": "Install and auto-update 打麻将 (Pure Native Flutter iOS App) directly from GitHub Releases. Bundle ID: com.qingtian.mahjong. Add this source in SideStore (Sources → +) to receive automatic update notifications and one-tap upgrades.",
+  "iconURL": "https://raw.githubusercontent.com/qingtian6325-lang/mahjong/main/sidestore/icon.png",
+  "website": "https://qingtian6325-lang.github.io/mahjong/sidestore/",
+  "tintColor": "#0F6D45",
+  "sourceURL": "https://qingtian6325-lang.github.io/mahjong/sidestore/apps.json",
+  "apps": [
+    {
+      "name": "打麻将",
+      "bundleIdentifier": "com.qingtian.mahjong",
+      "developerName": "Jinghao",
+      "subtitle": "纯原生豪华国风四人麻将 · 万能飞牌吃碰胡",
+      "localizedDescription": "打麻将（Mahjong Master）— 100% 纯原生 Flutter ARM64 应用（零网页套壳）：支持「飛」万能牌吃碰胡、开局四飞天胡、七对子与十三幺、四家独立角色工作室混音语音包、吃/碰/杠/胡三层立体音效、三套豪华牌桌主题，以及 iOS / Android / Web 跨端 4 位房号二维码联机。添加本源后，SideStore / AltStore 将自动检测新版本并支持一键无损更新。",
+      "iconURL": "https://raw.githubusercontent.com/qingtian6325-lang/mahjong/main/sidestore/icon.png",
+      "tintColor": "#0F6D45",
+      "category": "games",
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      },
+      "versions": [
+        {
+          "version": "4.1.0",
+          "date": "2026-12-03T03:33:21Z",
+          "localizedDescription": "升级四家独立角色工作室级预录语音包（248 条混音 MP3，彻底告别机械 TTS）；新增吃/碰/杠/胡三层立体物理音效与 BGM 自动压低闪避；预留真人录音一键替换目录。",
+          "downloadURL": "https://github.com/qingtian6325-lang/mahjong/releases/download/v4.1.0/Mahjong-iOS-v4.1.0.ipa",
+          "size": 12829528,
+          "minOSVersion": "15.0",
+          "buildVersion": "21"
+        },
+        {
+          "version": "4.0.0",
+          "date": "2026-12-03T03:14:26Z",
+          "localizedDescription": "彻底移除 Capacitor 与网页套壳，全面重构为 100% 纯原生 Flutter ARM64 应用；支持「飛」万能牌精确 DP 胡牌、飞牌吃碰、四飞天胡、43 张矢量 3D 骨瓷麻将牌与跨端实时联机。",
+          "downloadURL": "https://github.com/qingtian6325-lang/mahjong/releases/download/v4.0.0/Mahjong-iOS-v4.0.0.ipa",
+          "size": 12516641,
+          "minOSVersion": "15.0",
+          "buildVersion": "20"
+        }
+      ]
+    }
+  ],
+  "news": [
+    {
+      "title": "SideStore 自动更新源已上线",
+      "identifier": "mahjong-sidestore-source-live-2026-12",
+      "caption": "添加本源后，每次打麻将发布新版本都会在 SideStore 自动推送更新并支持一键升级！",
+      "date": "2026-12-03",
+      "tintColor": "#0F6D45",
+      "notify": true,
+      "url": "https://github.com/qingtian6325-lang/mahjong/releases",
+      "appID": "com.qingtian.mahjong"
+    }
+  ]
+}

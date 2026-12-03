@@ -17,7 +17,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   <title>麻将大师 · 豪华翡翠雀馆</title>
-  <link rel="stylesheet" href="./style.css?v=4.1.0" />
+  <link rel="stylesheet" href="./style.css?v=4.2.0" />
 </head>
 <body>
   <!-- Mobile Orientation Guard (disabled: seamless auto-rotation handles portrait) -->
@@ -347,7 +347,7 @@
             <button class="mode-mini-btn" id="btnModeQuickSfx">🔊 音效: 开</button>
             <button class="mode-mini-btn" id="btnModeQuickRules">📜 规则说明</button>
           </div>
-          <div class="mode-version-tip">v4.1.0 · iOS / Android / Web</div>
+          <div class="mode-version-tip">v4.2.0 · iOS / Android / Web</div>
         </div>
       </div>
     </div>
@@ -408,7 +408,7 @@
       </div>
     </div>
 
-    <!-- Modal: Rules & Guidelines (Updated for v4.1.0 Wild Rules) -->
+    <!-- Modal: Rules & Guidelines (Updated for v4.2.0 Wild Rules) -->
     <div class="modal-overlay" id="modalRules">
       <div class="modal-card" style="max-width:540px;">
         <button class="close-btn">✕</button>
@@ -544,7 +544,7 @@
 
           <div class="settings-toggle-row" style="padding-top:10px;border-top:1px solid rgba(212,175,55,0.2);">
             <div>
-              <div style="font-size:13px;font-weight:bold;color:var(--gold-light);">当前版本 v4.1.0</div>
+              <div style="font-size:13px;font-weight:bold;color:var(--gold-light);">当前版本 v4.2.0</div>
               <div style="font-size:11px;color:var(--text-muted);">一键清除缓存并强制拉取最新版</div>
             </div>
             <button class="tb-btn" id="btnForceUpdateApp" style="padding:6px 12px;border-color:var(--gold);color:#ffd700;">🔄 强制刷新</button>
@@ -576,18 +576,18 @@
 
   <!-- Supabase Realtime SDK -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <!-- Game Scripts (v4.1.0) -->
-  <script src="./audio.js?v=4.1.0"></script>
-  <script src="./engine.js?v=4.1.0"></script>
-  <script src="./network.js?v=4.1.0"></script>
-  <script src="./qr.js?v=4.1.0"></script>
-  <script src="./app.js?v=4.1.0"></script>
+  <!-- Game Scripts (v4.2.0) -->
+  <script src="./audio.js?v=4.2.0"></script>
+  <script src="./engine.js?v=4.2.0"></script>
+  <script src="./network.js?v=4.2.0"></script>
+  <script src="./qr.js?v=4.2.0"></script>
+  <script src="./app.js?v=4.2.0"></script>
 
   <!-- PWA Service Worker Registration -->
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function() {
-        navigator.serviceWorker.register('./sw.js?v=4.1.0').then(function(reg) {
+        navigator.serviceWorker.register('./sw.js?v=4.2.0').then(function(reg) {
           reg.update();
         }).catch(function(e) {
           console.log('SW register failed: ', e);

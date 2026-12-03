@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../engine/mahjong_engine.dart';
 import '../services/audio_service.dart';
 import '../services/network_service.dart';
+import '../services/update_service.dart';
 
 enum TableTheme { emerald, obsidian, crimson }
 
@@ -144,6 +145,10 @@ class GameController extends ChangeNotifier {
 
   final AudioService audio = AudioService.instance;
   final NetworkService network = NetworkService();
+  final UpdateService updater = UpdateService.instance;
+  AppUpdateInfo? availableUpdate;
+  bool checkingUpdate = false;
+  bool _disposed = false;
 
   // Preferences & UI state
   String playerName = '';
@@ -214,6 +219,7 @@ class GameController extends ChangeNotifier {
 
   Future<void> init() async {
     await audio.init();
+    await updater.loadInstalledVersion();
     try {
       final prefs = await SharedPreferences.getInstance();
       playerName = prefs.getString('mj_player_name') ?? '';
@@ -224,7 +230,58 @@ class GameController extends ChangeNotifier {
       lockLandscape = prefs.getBool('mj_lock_landscape') ?? true;
     } catch (_) {}
     await applyOrientation();
-    notifyListeners();
+    if (!_disposed) notifyListeners();
+    // Silent background check against SideStore apps.json (non-blocking)
+    unawaited(checkForUpdates(silent: true));
+  }
+
+  Future<AppUpdateInfo?> checkForUpdates({bool silent = false}) async {
+    if (checkingUpdate) return availableUpdate;
+    checkingUpdate = true;
+    if (!silent && !_disposed) notifyListeners();
+    try {
+      final found = await updater.fetchLatestUpdate();
+      availableUpdate = found;
+      if (!silent) {
+        if (found != null) {
+          showToast('✨ 发现新版本 v${found.version}，可在 SideStore 一键更新！');
+        } else {
+          showToast('✅ 当前已是最新版本 (${updater.versionFooterLabel})');
+        }
+      }
+      return found;
+    } finally {
+      checkingUpdate = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  Future<void> openSideStoreSource() async {
+    audio.playButton();
+    await Clipboard.setData(const ClipboardData(text: UpdateService.sideStoreSourceUrl));
+    final ok = await updater.openSideStoreSource();
+    if (!ok) {
+      showToast('已复制 SideStore 更新源地址，请打开 SideStore → Sources → + 粘贴');
+    }
+  }
+
+  Future<void> openAltStoreSource() async {
+    audio.playButton();
+    await Clipboard.setData(const ClipboardData(text: UpdateService.sideStoreSourceUrl));
+    final ok = await updater.openAltStoreSource();
+    if (!ok) {
+      showToast('已复制 AltStore 更新源地址');
+    }
+  }
+
+  Future<void> openUpdateDownload() async {
+    audio.playButton();
+    final url = availableUpdate?.downloadUrl ?? UpdateService.releasesPageUrl;
+    final ok = await updater.openUrl(url);
+    if (!ok) {
+      await Clipboard.setData(ClipboardData(text: url));
+      showToast('已复制新版本下载链接');
+    }
   }
 
   String pickRandomName() => defaultNames[Random().nextInt(defaultNames.length)];
@@ -1977,6 +2034,7 @@ class GameController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _stopTurnTimer();
     _settlementTimer?.cancel();
     _toastTimer?.cancel();

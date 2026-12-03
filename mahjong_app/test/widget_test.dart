@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mahjong_master/controllers/game_controller.dart';
 import 'package:mahjong_master/engine/mahjong_engine.dart';
 import 'package:mahjong_master/main.dart';
+import 'package:mahjong_master/services/update_service.dart';
 import 'package:mahjong_master/widgets/compass_console.dart';
 import 'package:mahjong_master/widgets/mahjong_tile_widget.dart';
 
@@ -21,7 +22,46 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
   }
 
-  testWidgets('LobbyScreen renders luxury title & launches single player cleanly', (tester) async {
+  test('UpdateService compares semver and SideStore buildVersion accurately', () {
+    expect(
+      UpdateService.isNewerVersion(
+        remoteVersion: '4.3.0',
+        remoteBuild: '30',
+        localVersion: '4.2.0',
+        localBuild: '22',
+      ),
+      isTrue,
+    );
+    expect(
+      UpdateService.isNewerVersion(
+        remoteVersion: '4.2.0',
+        remoteBuild: '25',
+        localVersion: '4.2.0',
+        localBuild: '22',
+      ),
+      isTrue,
+    );
+    expect(
+      UpdateService.isNewerVersion(
+        remoteVersion: '4.2.0',
+        remoteBuild: '22',
+        localVersion: '4.2.0',
+        localBuild: '22',
+      ),
+      isFalse,
+    );
+    expect(
+      UpdateService.isNewerVersion(
+        remoteVersion: '4.1.0',
+        remoteBuild: '99',
+        localVersion: '4.2.0',
+        localBuild: '22',
+      ),
+      isFalse,
+    );
+  });
+
+  testWidgets('LobbyScreen renders luxury title, update badge & launches single player cleanly', (tester) async {
     final ctrl = GameController();
     addTearDown(ctrl.dispose);
 
@@ -30,7 +70,20 @@ void main() {
     expect(find.text('打 麻 将'), findsOneWidget);
     expect(find.text('开始单人对局'), findsOneWidget);
     expect(find.text('好友联机对战'), findsOneWidget);
-    expect(find.text('v4.1 Native'), findsOneWidget);
+    expect(find.text('v4.2.0 Native'), findsOneWidget);
+
+    // Simulate SideStore update discovery -> glowing update pill appears cleanly!
+    ctrl.availableUpdate = const AppUpdateInfo(
+      version: '4.3.0',
+      buildVersion: '30',
+      date: '2026-12-04T00:00:00Z',
+      notes: '测试新版本更新内容',
+      downloadUrl: 'https://example.com/app.ipa',
+      sizeBytes: 12800000,
+    );
+    ctrl.notifyListeners();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.text('✨ 新版 v4.3.0'), findsOneWidget);
 
     await tester.tap(find.text('开始单人对局'));
     await tester.pump(const Duration(milliseconds: 500));

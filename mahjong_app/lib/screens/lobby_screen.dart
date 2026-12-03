@@ -361,15 +361,33 @@ class _LobbyScreenState extends State<LobbyScreen> with SingleTickerProviderStat
                 ),
               ),
               const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Colors.black38,
+              if (c.availableUpdate != null)
+                InkWell(
+                  onTap: () => showUpdateDialog(context, c, c.availableUpdate!),
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: pal.goldMid.withValues(alpha: 0.4)),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(colors: [Color(0xFFD97706), Color(0xFFB91C1C)]),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFFFE58F), width: 1.1),
+                    ),
+                    child: Text(
+                      '✨ 新版 v${c.availableUpdate!.version}',
+                      style: parlorText(size: 10, weight: FontWeight.w900, color: const Color(0xFFFFF8DC)),
+                    ),
+                  ),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: Colors.black38,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: pal.goldMid.withValues(alpha: 0.4)),
+                  ),
+                  child: Text('v${c.updater.installedVersion} Native', style: parlorText(size: 10, color: pal.goldBright)),
                 ),
-                child: Text('v4.1 Native', style: parlorText(size: 10, color: pal.goldBright)),
-              ),
             ],
           ),
         ],

@@ -1,4 +1,4 @@
-name: Build Pure Native Mobile Apps (Flutter Android APK & iOS IPA)
+name: Build Pure Native Mobile Apps (Flutter Android APK & iOS IPA + SideStore Auto-Update)
 
 on:
   push:
@@ -12,6 +12,7 @@ permissions:
 jobs:
   build-android:
     name: Build Native Android APK (Flutter)
+    if: "!startsWith(github.event.head_commit.message, 'chore(sidestore):')"
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.meta.outputs.version }}
@@ -49,7 +50,7 @@ jobs:
 
       - name: Build Pure Native Android Release APK
         working-directory: mahjong_app
-        run: flutter build apk --release
+        run: flutter build apk --release --build-number="${{ github.run_number }}"
 
       - name: Prepare Android APK Output
         run: |
@@ -66,6 +67,7 @@ jobs:
 
   build-ios:
     name: Build Native iOS IPA (Flutter on macOS-15)
+    if: "!startsWith(github.event.head_commit.message, 'chore(sidestore):')"
     runs-on: macos-15
     outputs:
       version: ${{ steps.meta.outputs.version }}
@@ -89,17 +91,21 @@ jobs:
         working-directory: mahjong_app
         run: flutter pub get
 
-      - name: Build Pure Native iOS Release App (ARM64, no-codesign)
+      - name: Build Pure Native iOS Release App (ARM64, synced build number)
         working-directory: mahjong_app
-        run: flutter build ios --release --no-codesign
+        run: flutter build ios --release --no-codesign --build-number="${{ github.run_number }}"
 
-      - name: Package Native iOS IPA & App Zip
+      - name: Package & Verify Native iOS IPA
         run: |
           mkdir -p build-artifacts
           VER="${{ steps.meta.outputs.version }}"
           APP_PATH="mahjong_app/build/ios/iphoneos/Runner.app"
           if [ -d "$APP_PATH" ]; then
             echo "Found compiled pure native iOS app at: $APP_PATH"
+            BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_PATH/Info.plist")
+            SHORT_VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Info.plist")
+            BUILD_NUM=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP_PATH/Info.plist")
+            echo "Verified Info.plist → BundleID=${BUNDLE_ID}, Version=${SHORT_VER}, Build=${BUILD_NUM}"
             APP_DIR=$(dirname "$APP_PATH")
             cd "$APP_DIR"
             rm -rf Payload
@@ -126,12 +132,18 @@ jobs:
           if-no-files-found: error
 
   publish-release:
-    name: Publish Native Mobile Release (APK & IPA)
+    name: Publish Native Release & Update SideStore Auto-Update Source
     needs: [build-android, build-ios]
+    if: "!startsWith(github.event.head_commit.message, 'chore(sidestore):')"
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Download Android Artifact
         uses: actions/download-artifact@v4
         with:
@@ -151,26 +163,74 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: "v${{ needs.build-android.outputs.version }}"
-          name: "打麻将 Mahjong v${{ needs.build-android.outputs.version }} (100% 纯原生 iOS & Android + Web)"
+          name: "打麻将 Mahjong v${{ needs.build-android.outputs.version }} (纯原生 iOS & Android · 支持 SideStore 自动更新)"
           body: |
-            ### 🀄 打麻将 (Mahjong Master) 纯原生旗舰版 v${{ needs.build-android.outputs.version }}
+            ### 🀄 打麻将 (Mahjong Master) 纯原生旗舰版 v${{ needs.build-android.outputs.version }} (build ${{ github.run_number }})
 
-            **100% 纯原生 Flutter ARM64 应用（零 Capacitor / 零网页套壳）+ 工作室级四家独立角色语音包与三层立体牌桌音效！**
+            **100% 纯原生 Flutter ARM64 应用（零 Capacitor / 零网页套壳）+ SideStore / AltStore 官方自动更新源 + 四家独立角色工作室级语音包！**
+
+            #### 🔄 iOS 一键订阅自动更新（与 Mimi Money 相同机制）：
+            - **SideStore / AltStore 源地址**: `https://qingtian6325-lang.github.io/mahjong/sidestore/apps.json`
+            - **一键添加引导页**: https://qingtian6325-lang.github.io/mahjong/sidestore/
+            - 添加一次后，往后每次发版 SideStore 会自动推送更新提醒，一键无损升级（Bundle ID: `com.qingtian.mahjong`）。
 
             #### 📦 直接下载安装 (Direct Downloads):
             - **Android 纯原生安装包 (APK)**: `Mahjong-v${{ needs.build-android.outputs.version }}.apk`（支持 Android 6.0 ~ 15 直接安装）
-            - **iOS 纯原生安装包 (IPA)**: `Mahjong-iOS-v${{ needs.build-android.outputs.version }}.ipa`（支持 TrollStore / AltStore / SideStore / Sideloadly 安装）
+            - **iOS 纯原生安装包 (IPA)**: `Mahjong-iOS-v${{ needs.build-android.outputs.version }}.ipa`（支持 SideStore / AltStore / TrollStore / Sideloadly 安装）
             - **iOS 开发者包**: `Mahjong-iOS-App-v${{ needs.build-android.outputs.version }}.zip`
             - **Web / PWA 在线畅玩（与原生 App 跨端联机）**: https://qingtian6325-lang.github.io/mahjong/
-
-            #### 🎙️ v${{ needs.build-android.outputs.version }} 声效与语音重磅升级（彻底告别机械 AI 感）：
-            1. **🎭 四家独立角色预录语音包（248 条工作室混音 MP3，仅 1.38 MB）**：
-               - 彻底弃用平板机械的系统即时 TTS，改为离线预录 + 雀馆声学混音（零延迟静音裁剪 + 临场感 EQ/压缩 + 木质牌馆早反射混响 + BGM 自动压低闪避）：
-               - 东家（爽朗女声）、南家（霸气男声）、西家（俏皮女生）、北家（沉稳大叔），涵盖全部 34 张报牌、吃/碰/明杠/暗杠/补杠/花杠/胡啦/自摸啦/四飞天胡、13 种荣耀牌型与 6 句快捷吐槽语音！
-               - 预留标准化目录 `assets/audio/voice/v0~v3/` 与 `assets/audio/sfx/`，随时可用自己与好友的真实录音一键覆盖替换！
-            2. **🥁 商业手遊级「吃 / 碰 / 杠 / 胡」三层物理音效**：
-               - 升级骨瓷拍桌+回弹、竹板脆响、中国堂鼓、双击战鼓、大铜锣、古筝扫弦与金币雨三层叠加声效，搭配多声道独立混音与触觉震动。
-            3. **🀄「飛」万能牌全能引擎 + 豪华国风雀馆**：
-               - 精确 DP 胡牌（修复 `8/9+飛`、七对子、十三幺、四飞天胡）、1实+1飞吃碰、严格禁打飞、4真牌杠牌、三套主题与 iOS/Android/Web 跨端 4 位房号二维码联机！
           files: |
             dist/*
+
+      - name: Update SideStore Auto-Update Source JSON (apps.json)
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          VER="${{ needs.build-android.outputs.version }}"
+          IPA_FILE="Mahjong-iOS-v${VER}.ipa"
+          IPA_PATH="dist/${IPA_FILE}"
+          IPA_SIZE="$(wc -c < "${IPA_PATH}" | tr -d ' ')"
+          DOWNLOAD_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VER}/${IPA_FILE}"
+          DATE_ISO="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+
+          NOTES="$(APP_VERSION="${VER}" node -e '
+            const fs = require("fs");
+            const tag = "v" + process.env.APP_VERSION;
+            let notes = "打麻将 iOS " + tag + " 自动化发布版本";
+            if (fs.existsSync("CHANGELOG.md")) {
+              const text = fs.readFileSync("CHANGELOG.md", "utf8").replace(/\r\n/g, "\n");
+              const start = text.indexOf("## [" + tag + "]");
+              if (start !== -1) {
+                const rest = text.slice(start);
+                const nxt = rest.indexOf("\n## [", 4);
+                const chunk = nxt === -1 ? rest : rest.slice(0, nxt);
+                const lines = chunk.split("\n")
+                  .map((ln) => ln.trim())
+                  .filter((ln) => ln.startsWith("- "))
+                  .map((ln) => ln.replace(/^-+\s*/, "").replace(/\*\*/g, ""))
+                  .slice(0, 4);
+                if (lines.length) notes = lines.join("; ");
+              }
+            }
+            process.stdout.write(notes);
+          ')"
+
+          node scripts/update-sidestore-source.mjs \
+            --version "${VER}" \
+            --date "${DATE_ISO}" \
+            --download-url "${DOWNLOAD_URL}" \
+            --size "${IPA_SIZE}" \
+            --notes "${NOTES}" \
+            --build-version "${GITHUB_RUN_NUMBER}" \
+            --min-os "15.0"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add sidestore/apps.json
+          if git diff --cached --quiet; then
+            echo "SideStore source already up to date for v${VER}"
+          else
+            git commit -m "chore(sidestore): publish v${VER} (build ${GITHUB_RUN_NUMBER}) in apps.json"
+            git pull --rebase origin main || true
+            git push origin "HEAD:main"
+          fi

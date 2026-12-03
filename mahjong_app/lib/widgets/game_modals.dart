@@ -4,6 +4,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../controllers/game_controller.dart';
 import '../engine/mahjong_engine.dart';
 import '../services/network_service.dart';
+import '../services/update_service.dart';
 import '../theme/parlor_theme.dart';
 import 'mahjong_tile_widget.dart';
 
@@ -1001,7 +1002,7 @@ class _SettingsDialogBodyState extends State<_SettingsDialogBody> {
         return ParlorDialogShell(
           theme: c.theme,
           title: '⚙️ 雀馆设置与声效',
-          subtitle: '打麻将 Native v4.1.0 · 纯原生引擎（无网页套壳）',
+          subtitle: '打麻将 Native · ${c.updater.versionFooterLabel}',
           onClose: () => Navigator.of(context).pop(),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1110,10 +1111,97 @@ class _SettingsDialogBodyState extends State<_SettingsDialogBody> {
                   ),
                 ],
               ),
+              const SizedBox(height: 10),
+
+              // Version & SideStore Auto-Update Card
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.30),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: pal.goldMid.withValues(alpha: 0.45)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text('🔄 自动更新（SideStore / AltStore）', style: parlorText(size: 12.5, weight: FontWeight.w900, color: pal.goldBright)),
+                        const Spacer(),
+                        Text(c.updater.versionFooterLabel, style: parlorText(size: 11, color: Colors.white70)),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      c.availableUpdate != null
+                          ? '✨ 发现新版本 v${c.availableUpdate!.version}（${c.availableUpdate!.sizeLabel}），可立即前往 SideStore 一键升级！'
+                          : '添加官方 SideStore 更新源后，每次发版都会自动推送更新通知，一键无损升级。',
+                      style: parlorText(size: 11, color: c.availableUpdate != null ? const Color(0xFF6EE7B7) : Colors.white70),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        _actionChip(
+                          c.checkingUpdate ? '⏳ 检查中...' : (c.availableUpdate != null ? '🚀 查看新版本 v${c.availableUpdate!.version}' : '🔄 检查更新'),
+                          highlight: c.availableUpdate != null,
+                          onTap: () async {
+                            if (c.availableUpdate != null) {
+                              if (context.mounted) {
+                                await showUpdateDialog(context, c, c.availableUpdate!);
+                              }
+                              return;
+                            }
+                            final found = await c.checkForUpdates(silent: false);
+                            if (found != null && context.mounted) {
+                              await showUpdateDialog(context, c, found);
+                            }
+                          },
+                        ),
+                        _actionChip(
+                          '✨ 添加 SideStore 源',
+                          highlight: true,
+                          onTap: () => c.openSideStoreSource(),
+                        ),
+                        _actionChip(
+                          '📋 复制源链接',
+                          onTap: () {
+                            Clipboard.setData(const ClipboardData(text: UpdateService.sideStoreSourceUrl));
+                            c.showToast('已复制 SideStore 更新源链接');
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
         );
       },
+    );
+  }
+
+  Widget _actionChip(String label, {bool highlight = false, required VoidCallback onTap}) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(9),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          gradient: highlight
+              ? const LinearGradient(colors: [Color(0xFFD97706), Color(0xFF92400E)])
+              : null,
+          color: highlight ? null : Colors.white.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(
+            color: highlight ? const Color(0xFFFFE58F) : Colors.white24,
+          ),
+        ),
+        child: Text(label, style: parlorText(size: 11.5, weight: FontWeight.w800, color: const Color(0xFFFFF8DC))),
+      ),
     );
   }
 
@@ -1135,6 +1223,90 @@ class _SettingsDialogBodyState extends State<_SettingsDialogBody> {
       ),
     );
   }
+}
+
+/* ==================== 5b. Auto-Update Dialog (SideStore / AltStore) ==================== */
+Future<void> showUpdateDialog(
+  BuildContext context,
+  GameController controller,
+  AppUpdateInfo info,
+) {
+  return showDialog(
+    context: context,
+    barrierColor: Colors.transparent,
+    builder: (ctx) {
+      final pal = ParlorPalette.of(controller.theme);
+      final buildStr = info.buildVersion != null ? ' (build ${info.buildVersion})' : '';
+      return ParlorDialogShell(
+        theme: controller.theme,
+        title: '🚀 发现新版本 v${info.version}$buildStr',
+        subtitle: '当前 ${controller.updater.versionFooterLabel} · 安装包 ${info.sizeLabel}',
+        maxWidth: 540,
+        onClose: () => Navigator.of(ctx).pop(),
+        footer: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.end,
+          children: [
+            OutlinedButton(
+              onPressed: () {
+                Clipboard.setData(const ClipboardData(text: UpdateService.sideStoreSourceUrl));
+                controller.showToast('已复制 SideStore 更新源链接');
+              },
+              style: OutlinedButton.styleFrom(
+                side: BorderSide(color: pal.goldMid),
+                foregroundColor: pal.goldBright,
+              ),
+              child: Text('📋 复制源链接', style: parlorText(size: 12, color: pal.goldBright)),
+            ),
+            OutlinedButton(
+              onPressed: () => controller.openUpdateDownload(),
+              style: OutlinedButton.styleFrom(
+                side: const BorderSide(color: Color(0xFF6EE7B7)),
+                foregroundColor: const Color(0xFF6EE7B7),
+              ),
+              child: Text('⬇️ 直接下载 IPA', style: parlorText(size: 12, color: const Color(0xFF6EE7B7))),
+            ),
+            ElevatedButton.icon(
+              onPressed: () => controller.openSideStoreSource(),
+              icon: const Icon(Icons.system_update_rounded, size: 17),
+              label: Text('SideStore 一键更新', style: parlorText(size: 12.5, weight: FontWeight.w900)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFD97706),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('更新内容：', style: parlorText(size: 13, weight: FontWeight.w800, color: pal.goldBright)),
+            const SizedBox(height: 6),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(11),
+              decoration: BoxDecoration(
+                color: Colors.black26,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: pal.goldMid.withValues(alpha: 0.35)),
+              ),
+              child: Text(
+                info.notes,
+                style: parlorText(size: 12.5, color: Colors.white, height: 1.45),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              '提示：通过 SideStore 源安装后，打开 SideStore 刷新即可一键无损升级，保留全部本地战绩与偏好设置。',
+              style: parlorText(size: 11, color: Colors.white60),
+            ),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 /* ==================== 6. Anti-Misclick Hu Confirm Dialog ==================== */
