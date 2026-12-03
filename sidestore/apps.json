@@ -23,6 +23,15 @@
       },
       "versions": [
         {
+          "version": "4.2.0",
+          "date": "2026-12-03T04:10:37Z",
+          "localizedDescription": "iOS IPA 自动更新源（SideStore / AltStore，与 Mimi Money 相同机制）：新增官方软件源 `https://qingtian6325-lang.github.io/mahjong/sidestore/apps.json` 与一键订阅引导页 `sidestore/index.html`，每次 GitHub Actions 构建 IPA 后自动同步版本号、build 号与精确包大小，SideStore 自动提醒并一键无损升级。; App 内置自动更新检测与版本面板：启动时静默检查最新版本，在大厅与设置页显示新版本提示、更新说明、`版本 X.Y.Z (build N)` 实时信息，并支持一键跳转 SideStore 订阅更新源或复制源地址。; Native Build 号自动对齐：CI 构建自动注入 `CFBundleVersion = GITHUB_RUN_NUMBER` 并与 `sidestore/apps.json` 的 `buildVersion` 严格同步，确保同版本热修复也能被 SideStore 精准识别。",
+          "downloadURL": "https://github.com/qingtian6325-lang/mahjong/releases/download/v4.2.0/Mahjong-iOS-v4.2.0.ipa",
+          "size": 12845704,
+          "minOSVersion": "15.0",
+          "buildVersion": "31"
+        },
+        {
           "version": "4.1.0",
           "date": "2026-12-03T03:33:21Z",
           "localizedDescription": "升级四家独立角色工作室级预录语音包（248 条混音 MP3，彻底告别机械 TTS）；新增吃/碰/杠/胡三层立体物理音效与 BGM 自动压低闪避；预留真人录音一键替换目录。",
