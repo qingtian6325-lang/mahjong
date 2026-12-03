@@ -1,0 +1,104 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mahjong_master/controllers/game_controller.dart';
+import 'package:mahjong_master/engine/mahjong_engine.dart';
+import 'package:mahjong_master/main.dart';
+import 'package:mahjong_master/widgets/compass_console.dart';
+import 'package:mahjong_master/widgets/mahjong_tile_widget.dart';
+
+void main() {
+  Future<void> pumpViewport(
+    WidgetTester tester,
+    GameController ctrl,
+    Size size,
+  ) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(MahjongMasterApp(controller: ctrl));
+    await tester.pump(const Duration(milliseconds: 350));
+  }
+
+  testWidgets('LobbyScreen renders luxury title & launches single player cleanly', (tester) async {
+    final ctrl = GameController();
+    addTearDown(ctrl.dispose);
+
+    await pumpViewport(tester, ctrl, const Size(844, 390));
+
+    expect(find.text('打 麻 将'), findsOneWidget);
+    expect(find.text('开始单人对局'), findsOneWidget);
+    expect(find.text('好友联机对战'), findsOneWidget);
+    expect(find.text('v4.0 Native'), findsOneWidget);
+
+    await tester.tap(find.text('开始单人对局'));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(ctrl.inGame, isTrue);
+    expect(find.byType(CompassConsole), findsOneWidget);
+    expect(find.byType(MahjongTileWidget), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('TableScreen renders with ZERO overflow across compact phone & tablet sizes', (tester) async {
+    for (final viewport in const [Size(740, 360), Size(844, 390), Size(1280, 720)]) {
+      final ctrl = GameController();
+      await pumpViewport(tester, ctrl, viewport);
+      ctrl.startSinglePlayer();
+      await tester.pump(const Duration(milliseconds: 600));
+
+      expect(find.byType(CompassConsole), findsOneWidget);
+      expect(find.byType(MahjongTileWidget), findsWidgets);
+      expect(tester.takeException(), isNull, reason: 'Overflow or error at viewport $viewport');
+
+      ctrl.dispose();
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
+  testWidgets('Wild Chi Choice Tray & Wild Tile discard lock work as specified', (tester) async {
+    final ctrl = GameController();
+    addTearDown(ctrl.dispose);
+
+    await pumpViewport(tester, ctrl, const Size(844, 390));
+    ctrl.startSinglePlayer();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // Inject a wild tile into human hand and tap it -> MUST show forbidden toast & keep tile!
+    ctrl.players[0].hand[0] = kWildTile;
+    final lenBefore = ctrl.players[0].hand.length;
+    ctrl.onHumanTileTap(kWildTile, 0);
+    await tester.pump();
+    expect(ctrl.players[0].hand.length, equals(lenBefore));
+    expect(ctrl.toastText, contains('禁止打出'));
+
+    // Open Wild Chi choice tray (3万 + 飞 eating 4万 -> 代2万 & 代5万)
+    final opts = MahjongEngine.findChiOptions([2, kWildTile], 3);
+    ctrl.openChiChoices(opts);
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('✨ 飞代2万'), findsOneWidget);
+    expect(find.text('✨ 飞代5万'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Settlement overlay displays pattern badges & revealed hands cleanly', (tester) async {
+    final ctrl = GameController();
+    addTearDown(ctrl.dispose);
+
+    await pumpViewport(tester, ctrl, const Size(844, 390));
+    ctrl.startSinglePlayer();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // Force a clean 四飞天胡 win and display Settlement dialog
+    ctrl.players[0].hand = [0, 1, 2, 5, 6, 7, 12, 13, 14, kWildTile, kWildTile, kWildTile, kWildTile];
+    ctrl.endRoundWin(0, 0, true, isOpening: true, isOpeningFourWilds: true);
+    ctrl.reopenSettlement();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.textContaining('四飞天胡'), findsWidgets);
+    expect(find.text('再来一局'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

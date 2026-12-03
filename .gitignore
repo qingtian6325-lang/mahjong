@@ -14,7 +14,7 @@ test-*.png
 live-*.png
 e2e-screenshots/
 
-# Mobile Build Caches
+# Mobile & Flutter Build Caches
 android/.gradle/
 android/build/
 android/app/build/
@@ -23,6 +23,15 @@ ios/App/build/
 ios/App/Pods/
 ios/App/.derivedData/
 www/
+mahjong_app/.dart_tool/
+mahjong_app/build/
+mahjong_app/.flutter-plugins
+mahjong_app/.flutter-plugins-dependencies
+mahjong_app/android/.gradle/
+mahjong_app/android/local.properties
+mahjong_app/ios/Pods/
+mahjong_app/ios/.symlinks/
+mahjong_app/ios/Flutter/ephemeral/
 
 # IDE
 .vscode/
