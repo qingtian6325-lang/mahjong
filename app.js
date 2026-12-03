@@ -1,5 +1,5 @@
 /**
- * Mahjong Master v4.2.0 - Main Controller, Game State Machine, VFX Particle System & Multiplayer Sync
+ * Mahjong Master v4.3.0 - Main Controller, Game State Machine, VFX Particle System & Multiplayer Sync
  * Supports 4-Player Mahjong with Wild "飞" Chi/Peng/Hu, Opening 四飞天胡, 13 Orphans, 7 Pairs,
  * Strict Forbidden Wild Discard, Winning Pattern Announcements, and Full Host-Guest Event Sync.
  */
@@ -10,7 +10,7 @@
   var Audio = window.MahjongAudio;
   var Network = window.MahjongNetwork;
 
-  var APP_VERSION = '4.2.0';
+  var APP_VERSION = '4.3.0';
   var MODE = 'single'; // 'single' | 'host' | 'guest'
   var ME = 0;          // absolute seat (0..3)
   var VIEW = 0;        // view rotation (ME is at screen bottom)

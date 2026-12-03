@@ -70,12 +70,12 @@ void main() {
     expect(find.text('打 麻 将'), findsOneWidget);
     expect(find.text('开始单人对局'), findsOneWidget);
     expect(find.text('好友联机对战'), findsOneWidget);
-    expect(find.text('v4.2.0 Native'), findsOneWidget);
+    expect(find.text('v4.3.0 Native'), findsOneWidget);
 
     // Simulate SideStore update discovery -> glowing update pill appears cleanly!
     ctrl.availableUpdate = const AppUpdateInfo(
-      version: '4.3.0',
-      buildVersion: '30',
+      version: '4.4.0',
+      buildVersion: '40',
       date: '2026-12-04T00:00:00Z',
       notes: '测试新版本更新内容',
       downloadUrl: 'https://example.com/app.ipa',
@@ -83,7 +83,7 @@ void main() {
     );
     ctrl.notifyListeners();
     await tester.pump(const Duration(milliseconds: 150));
-    expect(find.text('✨ 新版 v4.3.0'), findsOneWidget);
+    expect(find.text('✨ 新版 v4.4.0'), findsOneWidget);
 
     await tester.tap(find.text('开始单人对局'));
     await tester.pump(const Duration(milliseconds: 500));
@@ -94,15 +94,62 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('TableScreen renders with ZERO overflow across compact phone & tablet sizes', (tester) async {
-    for (final viewport in const [Size(740, 360), Size(844, 390), Size(1280, 720)]) {
+  testWidgets('TableScreen has ZERO overflow AND ZERO geometric overlap (Prompt vs Hand, Compass Winds vs LED) across iPhone sizes', (tester) async {
+    for (final viewport in const [Size(740, 360), Size(844, 390), Size(932, 430), Size(1280, 720)]) {
       final ctrl = GameController();
       await pumpViewport(tester, ctrl, viewport);
       ctrl.startSinglePlayer();
       await tester.pump(const Duration(milliseconds: 600));
 
-      expect(find.byType(CompassConsole), findsOneWidget);
-      expect(find.byType(MahjongTileWidget), findsWidgets);
+      // Verify crisp native gold HUD labels exist
+      expect(find.text('音效'), findsOneWidget);
+      expect(find.text('音乐'), findsOneWidget);
+
+      // 1. Verify Turn Prompt does NOT overlap human hand tiles!
+      ctrl.turnPromptText = '🔔 轮到您出牌，点击或上滑手牌即可出牌';
+      ctrl.notifyListeners();
+      await tester.pump();
+      final promptFinder = find.text('🔔 轮到您出牌，点击或上滑手牌即可出牌');
+      expect(promptFinder, findsOneWidget);
+      final promptRect = tester.getRect(promptFinder);
+
+      // Find the lowest row of MahjongTileWidgets (human hand tiles)
+      final tileWidgets = find.byType(MahjongTileWidget);
+      var handTop = double.infinity;
+      for (final el in tileWidgets.evaluate()) {
+        final box = el.renderObject as RenderBox;
+        final rect = box.localToGlobal(Offset.zero) & box.size;
+        if (rect.bottom > viewport.height - 40 && rect.height >= 38) {
+          if (rect.top < handTop) handTop = rect.top;
+        }
+      }
+      expect(
+        promptRect.bottom,
+        lessThanOrEqualTo(handTop),
+        reason: 'Turn prompt overlapped hand tiles at $viewport! promptBottom=${promptRect.bottom} > handTop=$handTop',
+      );
+
+      // 2. Verify CompassConsole 4 wind badges have ZERO overlap with center timer text!
+      final compassFinder = find.byType(CompassConsole);
+      expect(compassFinder, findsOneWidget);
+      final compassRect = tester.getRect(compassFinder);
+      final innerDiameter = compassRect.width * 0.52;
+      final innerRect = Rect.fromCenter(
+        center: compassRect.center,
+        width: innerDiameter,
+        height: innerDiameter,
+      );
+      for (final wind in const ['东', '南', '西', '北']) {
+        final wf = find.descendant(of: compassFinder, matching: find.text(wind));
+        expect(wf, findsOneWidget);
+        final wRect = tester.getRect(wf);
+        expect(
+          wRect.overlaps(innerRect),
+          isFalse,
+          reason: 'Compass wind "$wind" ($wRect) overlapped inner LED ($innerRect) at $viewport!',
+        );
+      }
+
       expect(tester.takeException(), isNull, reason: 'Overflow or error at viewport $viewport');
 
       ctrl.dispose();

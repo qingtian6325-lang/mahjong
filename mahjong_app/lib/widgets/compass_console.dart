@@ -4,9 +4,9 @@ import '../controllers/game_controller.dart';
 import '../engine/mahjong_engine.dart';
 import '../theme/parlor_theme.dart';
 
-/// Zero-Overlap Electronic Center Compass Console (v4.0.0 Native)
-/// Outer rosewood-gold bezel holds the 4 seat wind markers + animated directional turn beam;
-/// recessed inner circular dark-jade LED displays round, countdown progress ring, and remaining wall tiles.
+/// Zero-Overlap Electronic Center Compass Console (v4.3.0 Native)
+/// Guarantees clear separation between all 4 cardinal wind badges (东/南/西/北) and the
+/// recessed inner circular LED timer dial across EVERY phone & tablet size.
 class CompassConsole extends StatelessWidget {
   final TableTheme theme;
   final int round;
@@ -41,36 +41,45 @@ class CompassConsole extends StatelessWidget {
     final pal = ParlorPalette.of(theme);
     final isUrgent = timerRemaining <= 10 && activeScreenPos >= 0;
     final progress = (timerRemaining / timerMax).clamp(0.0, 1.0);
-    final innerSize = size * 0.62;
+
+    // Guaranteed Non-Overlap Geometry:
+    // Inner circular LED = 52% of outer size -> leaves 24% rim on EVERY side!
+    // Each wind pill = 18% width/height at 2.5% from outer edge -> 3.5%+ clean gap to LED ring!
+    final innerSize = size * 0.52;
+    final badgeDim = (size * 0.18).clamp(16.0, 22.0);
+    final edgeOffset = (size * 0.025).clamp(2.5, 4.0);
 
     Widget windTag(int pos) {
       final isActive = activeScreenPos == pos;
       final isDealer = dealerScreenPos == pos;
       return AnimatedContainer(
         duration: const Duration(milliseconds: 220),
-        padding: EdgeInsets.symmetric(horizontal: size * 0.055, vertical: size * 0.015),
+        width: badgeDim,
+        height: badgeDim,
+        alignment: Alignment.center,
         decoration: BoxDecoration(
           gradient: isActive
-              ? const LinearGradient(colors: [Color(0xFFFFD54F), Color(0xFFD97706)])
+              ? const LinearGradient(colors: [Color(0xFFFFE066), Color(0xFFD97706)])
               : null,
-          color: isActive ? null : Colors.black.withValues(alpha: 0.42),
+          color: isActive ? null : Colors.black.withValues(alpha: 0.48),
           borderRadius: BorderRadius.circular(5),
           border: Border.all(
             color: isActive
                 ? const Color(0xFFFFF8DC)
-                : (isDealer ? const Color(0xFFE53935) : pal.goldMid.withValues(alpha: 0.35)),
-            width: isActive ? 1.2 : 0.8,
+                : (isDealer ? const Color(0xFFEF4444) : pal.goldMid.withValues(alpha: 0.42)),
+            width: isActive ? 1.2 : 0.85,
           ),
           boxShadow: isActive
-              ? [BoxShadow(color: const Color(0xFFFFD54F).withValues(alpha: 0.7), blurRadius: 8)]
+              ? [BoxShadow(color: const Color(0xFFFFD54F).withValues(alpha: 0.72), blurRadius: 8)]
               : null,
         ),
         child: Text(
           _windForPos(pos),
           style: parlorText(
-            size: (size * 0.10).clamp(9.0, 13.0),
+            size: (badgeDim * 0.56).clamp(8.5, 12.0),
             weight: FontWeight.w900,
-            color: isActive ? const Color(0xFF2B1205) : pal.goldBright.withValues(alpha: 0.85),
+            color: isActive ? const Color(0xFF2B1205) : pal.goldBright.withValues(alpha: 0.90),
+            height: 1.0,
           ),
         ),
       );
@@ -93,35 +102,36 @@ class CompassConsole extends StatelessWidget {
                 end: Alignment.bottomRight,
                 colors: [pal.railInner, pal.railOuter],
               ),
-              border: Border.all(color: pal.goldMid.withValues(alpha: 0.78), width: 1.8),
+              border: Border.all(color: pal.goldMid.withValues(alpha: 0.82), width: 1.7),
               boxShadow: const [
-                BoxShadow(color: Colors.black54, blurRadius: 12, offset: Offset(0, 4)),
+                BoxShadow(color: Colors.black54, blurRadius: 14, offset: Offset(0, 5)),
               ],
             ),
             child: CustomPaint(
               painter: _CompassBeamPainter(
                 activeScreenPos: activeScreenPos,
                 beamColor: isUrgent ? const Color(0xFFFF5252) : const Color(0xFFFFD54F),
+                rivetColor: pal.goldMid.withValues(alpha: 0.5),
               ),
             ),
           ),
 
-          // Four non-overlapping cardinal wind badges on the outer rim
-          Positioned(top: size * 0.035, child: windTag(2)), // Top
-          Positioned(bottom: size * 0.035, child: windTag(0)), // Bottom
-          Positioned(left: size * 0.035, child: windTag(3)), // Left
-          Positioned(right: size * 0.035, child: windTag(1)), // Right
+          // Four strictly non-overlapping cardinal wind badges on the outer bezel
+          Positioned(top: edgeOffset, child: windTag(2)), // Top
+          Positioned(bottom: edgeOffset, child: windTag(0)), // Bottom
+          Positioned(left: edgeOffset, child: windTag(3)), // Left
+          Positioned(right: edgeOffset, child: windTag(1)), // Right
 
-          // Recessed Inner LED Core
+          // Recessed Inner LED Core (zero contact with wind badges!)
           Container(
             width: innerSize,
             height: innerSize,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: const RadialGradient(
-                colors: [Color(0xFF0E3022), Color(0xFF04140D)],
+                colors: [Color(0xFF0E3324), Color(0xFF03120B)],
               ),
-              border: Border.all(color: pal.goldMid.withValues(alpha: 0.65), width: 1.4),
+              border: Border.all(color: pal.goldMid.withValues(alpha: 0.72), width: 1.3),
               boxShadow: const [
                 BoxShadow(color: Colors.black87, blurRadius: 6, spreadRadius: -1),
               ],
@@ -133,42 +143,50 @@ class CompassConsole extends StatelessWidget {
                 trackColor: pal.goldMid.withValues(alpha: 0.16),
               ),
               child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '第$round局',
-                      style: parlorText(
-                        size: (size * 0.088).clamp(8.0, 11.0),
-                        weight: FontWeight.w700,
-                        color: pal.goldBright.withValues(alpha: 0.85),
-                      ),
-                    ),
-                    Text(
-                      activeScreenPos >= 0 ? '$timerRemaining' : '--',
-                      style: parlorText(
-                        size: (size * 0.21).clamp(16.0, 26.0),
-                        weight: FontWeight.w900,
-                        color: isUrgent ? const Color(0xFFFF6B6B) : const Color(0xFFFFF8DC),
-                        height: 1.05,
-                        shadows: [
-                          Shadow(
-                            color: (isUrgent ? const Color(0xFFFF5252) : const Color(0xFFFFD54F))
-                                .withValues(alpha: 0.65),
-                            blurRadius: 8,
+                child: Padding(
+                  padding: EdgeInsets.all(innerSize * 0.08),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '第$round局',
+                          style: parlorText(
+                            size: (innerSize * 0.14).clamp(7.5, 10.0),
+                            weight: FontWeight.w700,
+                            color: pal.goldBright.withValues(alpha: 0.88),
+                            height: 1.05,
                           ),
-                        ],
-                      ),
+                        ),
+                        Text(
+                          activeScreenPos >= 0 ? '$timerRemaining' : '--',
+                          style: parlorText(
+                            size: (innerSize * 0.35).clamp(15.0, 23.0),
+                            weight: FontWeight.w900,
+                            color: isUrgent ? const Color(0xFFFF6B6B) : const Color(0xFFFFF8DC),
+                            height: 1.05,
+                            shadows: [
+                              Shadow(
+                                color: (isUrgent ? const Color(0xFFFF5252) : const Color(0xFFFFD54F))
+                                    .withValues(alpha: 0.65),
+                                blurRadius: 8,
+                              ),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          '余$wallRemaining张',
+                          style: parlorText(
+                            size: (innerSize * 0.135).clamp(7.5, 9.5),
+                            weight: FontWeight.w700,
+                            color: const Color(0xFF86EFAC),
+                            height: 1.05,
+                          ),
+                        ),
+                      ],
                     ),
-                    Text(
-                      '余$wallRemaining张',
-                      style: parlorText(
-                        size: (size * 0.085).clamp(8.0, 10.5),
-                        weight: FontWeight.w700,
-                        color: const Color(0xFF86EFAC),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -182,19 +200,29 @@ class CompassConsole extends StatelessWidget {
 class _CompassBeamPainter extends CustomPainter {
   final int activeScreenPos;
   final Color beamColor;
+  final Color rivetColor;
 
   const _CompassBeamPainter({
     required this.activeScreenPos,
     required this.beamColor,
+    required this.rivetColor,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
+    // 4 subtle brass corner rivets on the rosewood plate
+    final rPaint = Paint()..color = rivetColor;
+    final off = size.width * 0.11;
+    final rr = (size.width * 0.022).clamp(1.6, 2.8);
+    canvas.drawCircle(Offset(off, off), rr, rPaint);
+    canvas.drawCircle(Offset(size.width - off, off), rr, rPaint);
+    canvas.drawCircle(Offset(off, size.height - off), rr, rPaint);
+    canvas.drawCircle(Offset(size.width - off, size.height - off), rr, rPaint);
+
     if (activeScreenPos < 0 || activeScreenPos > 3) return;
     final center = Offset(size.width / 2, size.height / 2);
     final radius = size.width * 0.48;
 
-    // 0=bottom (pi/2), 1=right (0), 2=top (-pi/2), 3=left (pi)
     final angle = switch (activeScreenPos) {
       0 => math.pi / 2,
       1 => 0.0,
@@ -203,7 +231,7 @@ class _CompassBeamPainter extends CustomPainter {
       _ => 0.0,
     };
 
-    final sweep = 0.68;
+    const sweep = 0.62;
     final rect = Rect.fromCircle(center: center, radius: radius);
     final paint = Paint()
       ..shader = RadialGradient(
@@ -222,7 +250,9 @@ class _CompassBeamPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _CompassBeamPainter old) =>
-      old.activeScreenPos != activeScreenPos || old.beamColor != beamColor;
+      old.activeScreenPos != activeScreenPos ||
+      old.beamColor != beamColor ||
+      old.rivetColor != rivetColor;
 }
 
 class _TimerRingPainter extends CustomPainter {
@@ -239,8 +269,8 @@ class _TimerRingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final radius = (math.min(size.width, size.height) / 2) - 3.5;
-    final stroke = (size.width * 0.055).clamp(2.2, 4.0);
+    final radius = (math.min(size.width, size.height) / 2) - 3.0;
+    final stroke = (size.width * 0.058).clamp(2.0, 3.6);
 
     canvas.drawCircle(
       center,

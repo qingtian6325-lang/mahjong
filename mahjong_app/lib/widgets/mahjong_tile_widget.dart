@@ -116,32 +116,82 @@ class _MahjongTileWidgetState extends State<MahjongTileWidget> {
             ),
           ),
 
-          // 2. Covered Jade Tile Back OR Ivory Front Face
-          if (widget.covered)
+          // 2. Covered 3D Sculpted Jade Tile Back (with subtle ivory thickness lip) OR Ivory Front Face
+          if (widget.covered) ...[
+            // Subtle bottom ivory base edge for realistic 3D standing mahjong silhouette
             Positioned(
-              left: 1,
-              right: 1,
+              left: 0.8,
+              right: 0.8,
+              top: 1.5,
+              bottom: 0.6,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(radius),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFFE7DEC9), Color(0xFFC5B698)],
+                  ),
+                ),
+              ),
+            ),
+            // Sculpted glossy jade tile back cap
+            Positioned(
+              left: 0.6,
+              right: 0.6,
               top: 0,
-              bottom: slabDepth * 0.6,
+              bottom: (slabDepth * 0.78).clamp(2.2, 5.0),
               child: Container(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(radius),
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [pal.tileBackTop, pal.tileBackBottom],
+                    colors: [
+                      pal.tileBackBorder,
+                      pal.tileBackTop,
+                      pal.tileBackBottom,
+                    ],
+                    stops: const [0.0, 0.42, 1.0],
                   ),
                   border: Border.all(
-                    color: pal.tileBackBorder.withValues(alpha: 0.7),
-                    width: 0.9,
+                    color: Colors.white.withValues(alpha: 0.28),
+                    width: 0.8,
                   ),
                 ),
-                child: CustomPaint(
-                  painter: _TileBackPainter(accent: pal.goldBright.withValues(alpha: 0.22)),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular((radius - 0.8).clamp(1.5, 7.0)),
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: 0,
+                        height: widget.height * 0.34,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.white.withValues(alpha: 0.28),
+                                Colors.white.withValues(alpha: 0.0),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned.fill(
+                        child: CustomPaint(
+                          painter: _TileBackPainter(accent: pal.goldBright.withValues(alpha: 0.26)),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            )
-          else ...[
+            ),
+          ] else ...[
             // Ivory middle rim
             Positioned(
               left: 0.6,
@@ -631,70 +681,122 @@ class _MahjongFacePainter extends CustomPainter {
     }
   }
 
-  /// Authentic Stylized Yaoji Peacock / Sparrow for 1-Tiao (一条幺鸡)
+  /// Refined Traditional Chinese Mahjong Yaoji (一条 幺鸡神鸟) perched on bamboo branch
   void _paintYaoji(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
 
-    // Decorative green laurel arc below
-    final arcPaint = Paint()
+    // 1. Delicate bamboo perch twig at bottom
+    final branchPaint = Paint()
       ..color = _inkJade
       ..style = PaintingStyle.stroke
-      ..strokeWidth = (w * 0.075).clamp(1.5, 3.5)
+      ..strokeWidth = (w * 0.055).clamp(1.2, 2.8)
       ..strokeCap = StrokeCap.round;
-    canvas.drawArc(
-      Rect.fromCenter(center: Offset(w * 0.5, h * 0.55), width: w * 0.70, height: h * 0.54),
-      0.25,
-      math.pi - 0.5,
-      false,
-      arcPaint,
+    final branchPath = Path()
+      ..moveTo(w * 0.14, h * 0.80)
+      ..quadraticBezierTo(w * 0.48, h * 0.74, w * 0.86, h * 0.81);
+    canvas.drawPath(branchPath, branchPaint);
+
+    // Small twin bamboo leaves on left & right of branch
+    final leafPaint = Paint()..color = _inkJade;
+    final leftLeaf = Path()
+      ..moveTo(w * 0.24, h * 0.78)
+      ..quadraticBezierTo(w * 0.14, h * 0.70, w * 0.12, h * 0.62)
+      ..quadraticBezierTo(w * 0.22, h * 0.66, w * 0.26, h * 0.77)
+      ..close();
+    canvas.drawPath(leftLeaf, leafPaint);
+    final rightLeaf = Path()
+      ..moveTo(w * 0.76, h * 0.79)
+      ..quadraticBezierTo(w * 0.85, h * 0.72, w * 0.88, h * 0.64)
+      ..quadraticBezierTo(w * 0.79, h * 0.68, w * 0.74, h * 0.78)
+      ..close();
+    canvas.drawPath(rightLeaf, leafPaint);
+
+    // 2. Flowing layered peacock tail plumes (gold + crimson + jade)
+    final tailJade = Path()
+      ..moveTo(w * 0.54, h * 0.52)
+      ..quadraticBezierTo(w * 0.78, h * 0.56, w * 0.82, h * 0.72)
+      ..quadraticBezierTo(w * 0.64, h * 0.69, w * 0.48, h * 0.62)
+      ..close();
+    canvas.drawPath(tailJade, Paint()..color = _inkJade);
+
+    final tailCrimson = Path()
+      ..moveTo(w * 0.52, h * 0.55)
+      ..quadraticBezierTo(w * 0.70, h * 0.65, w * 0.70, h * 0.76)
+      ..quadraticBezierTo(w * 0.55, h * 0.71, w * 0.44, h * 0.63)
+      ..close();
+    canvas.drawPath(tailCrimson, Paint()..color = _inkCrimson);
+
+    // Golden tail feather eye-spot
+    canvas.drawCircle(Offset(w * 0.73, h * 0.65), w * 0.042, Paint()..color = const Color(0xFFFFD54F));
+    canvas.drawCircle(Offset(w * 0.73, h * 0.65), w * 0.020, Paint()..color = _inkNavy);
+
+    // 3. Slender legs clutching perch
+    final legPaint = Paint()
+      ..color = _inkGold
+      ..strokeWidth = (w * 0.04).clamp(0.9, 1.8)
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(w * 0.43, h * 0.64), Offset(w * 0.40, h * 0.76), legPaint);
+    canvas.drawLine(Offset(w * 0.51, h * 0.64), Offset(w * 0.52, h * 0.76), legPaint);
+
+    // 4. Graceful avian torso (crimson breast + jade back)
+    final chestPath = Path()
+      ..moveTo(w * 0.41, h * 0.32)
+      ..quadraticBezierTo(w * 0.25, h * 0.45, w * 0.34, h * 0.61)
+      ..quadraticBezierTo(w * 0.46, h * 0.67, w * 0.58, h * 0.58)
+      ..quadraticBezierTo(w * 0.62, h * 0.42, w * 0.48, h * 0.33)
+      ..close();
+    canvas.drawPath(chestPath, Paint()..color = _inkCrimson);
+
+    // Layered emerald & sapphire folded wing
+    final wingPath = Path()
+      ..moveTo(w * 0.46, h * 0.37)
+      ..quadraticBezierTo(w * 0.67, h * 0.39, w * 0.66, h * 0.56)
+      ..quadraticBezierTo(w * 0.50, h * 0.60, w * 0.39, h * 0.50)
+      ..quadraticBezierTo(w * 0.38, h * 0.42, w * 0.46, h * 0.37)
+      ..close();
+    canvas.drawPath(wingPath, Paint()..color = _inkJade);
+
+    final innerWing = Path()
+      ..moveTo(w * 0.48, h * 0.42)
+      ..quadraticBezierTo(w * 0.61, h * 0.44, w * 0.60, h * 0.53)
+      ..quadraticBezierTo(w * 0.50, h * 0.55, w * 0.44, h * 0.48)
+      ..close();
+    canvas.drawPath(innerWing, Paint()..color = _inkNavy);
+
+    // Subtle gold wing bar
+    canvas.drawLine(
+      Offset(w * 0.45, h * 0.46),
+      Offset(w * 0.58, h * 0.50),
+      Paint()
+        ..color = const Color(0xFFFFD54F)
+        ..strokeWidth = (w * 0.032).clamp(0.8, 1.6)
+        ..strokeCap = StrokeCap.round,
     );
 
-    // Tail feathers (crimson + jade fan)
-    final tailRed = Paint()..color = _inkCrimson;
-    final tailPath = Path()
-      ..moveTo(w * 0.52, h * 0.58)
-      ..quadraticBezierTo(w * 0.76, h * 0.64, w * 0.74, h * 0.82)
-      ..quadraticBezierTo(w * 0.56, h * 0.74, w * 0.45, h * 0.66)
-      ..close();
-    canvas.drawPath(tailPath, tailRed);
+    // 5. Refined slender neck & head
+    final headCenter = Offset(w * 0.42, h * 0.26);
+    canvas.drawCircle(headCenter, w * 0.095, Paint()..color = _inkJade);
 
-    // Emerald bird body
-    final bodyPaint = Paint()..color = _inkJade;
-    final bodyPath = Path()
-      ..moveTo(w * 0.44, h * 0.30)
-      ..quadraticBezierTo(w * 0.72, h * 0.34, w * 0.64, h * 0.62)
-      ..quadraticBezierTo(w * 0.46, h * 0.72, w * 0.30, h * 0.56)
-      ..quadraticBezierTo(w * 0.28, h * 0.38, w * 0.44, h * 0.30)
-      ..close();
-    canvas.drawPath(bodyPath, bodyPaint);
+    // Delicate 3-plume crimson royal crest
+    final crestPaint = Paint()
+      ..color = _inkCrimson
+      ..strokeWidth = (w * 0.038).clamp(0.9, 1.8)
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(w * 0.43, h * 0.19), Offset(w * 0.49, h * 0.12), crestPaint);
+    canvas.drawLine(Offset(w * 0.46, h * 0.20), Offset(w * 0.55, h * 0.15), crestPaint);
+    canvas.drawCircle(Offset(w * 0.49, h * 0.12), w * 0.025, Paint()..color = _inkCrimson);
+    canvas.drawCircle(Offset(w * 0.55, h * 0.15), w * 0.022, Paint()..color = _inkCrimson);
 
-    // Wing feather highlight
-    final wingPaint = Paint()..color = _inkNavy;
-    canvas.drawOval(
-      Rect.fromCenter(center: Offset(w * 0.52, h * 0.49), width: w * 0.22, height: h * 0.16),
-      wingPaint,
-    );
-    canvas.drawCircle(Offset(w * 0.52, h * 0.49), w * 0.045, Paint()..color = const Color(0xFFFFD54F));
-
-    // Bird head & crimson crest
-    canvas.drawCircle(Offset(w * 0.43, h * 0.27), w * 0.12, Paint()..color = _inkJade);
-    final crest = Path()
-      ..moveTo(w * 0.42, h * 0.19)
-      ..lineTo(w * 0.52, h * 0.12)
-      ..lineTo(w * 0.55, h * 0.21)
-      ..close();
-    canvas.drawPath(crest, tailRed);
-
-    // Golden beak & dark eye
+    // Pointed golden beak & bright eye
     final beak = Path()
-      ..moveTo(w * 0.34, h * 0.26)
-      ..lineTo(w * 0.21, h * 0.29)
-      ..lineTo(w * 0.34, h * 0.31)
+      ..moveTo(w * 0.34, h * 0.24)
+      ..lineTo(w * 0.21, h * 0.275)
+      ..lineTo(w * 0.34, h * 0.295)
       ..close();
     canvas.drawPath(beak, Paint()..color = _inkGold);
-    canvas.drawCircle(Offset(w * 0.40, h * 0.26), w * 0.032, Paint()..color = Colors.white);
-    canvas.drawCircle(Offset(w * 0.395, h * 0.26), w * 0.017, Paint()..color = Colors.black);
+    canvas.drawCircle(Offset(w * 0.39, h * 0.25), w * 0.030, Paint()..color = Colors.white);
+    canvas.drawCircle(Offset(w * 0.386, h * 0.25), w * 0.016, Paint()..color = const Color(0xFF111827));
   }
 
   /* ==================== 筒 (Dots / Circles) ==================== */
@@ -893,26 +995,34 @@ class _MahjongFacePainter extends CustomPainter {
     final primary = isSeason ? _inkCrimson : _inkJade;
     final badgeNum = '${(idx % 4) + 1}';
 
-    // Corner numeral
+    // Clean corner numeral with proper breathing margin
     _drawText(
       canvas,
       badgeNum,
-      Offset(w * 0.24, h * 0.20),
-      h * 0.22,
+      Offset(w * 0.22, h * 0.19),
+      (h * 0.17).clamp(6.0, 12.0),
       isSeason ? _inkCrimson : _inkNavy,
+      weight: FontWeight.w800,
     );
 
-    // Main flower character
+    // Delicate 5-petal golden blossom flourish in top-right corner
+    final bc = Offset(w * 0.77, h * 0.21);
+    final pr = w * 0.048;
+    final petalPaint = Paint()..color = const Color(0xFFD97706).withValues(alpha: 0.75);
+    for (var i = 0; i < 5; i++) {
+      final a = i * (2 * math.pi / 5) - math.pi / 2;
+      canvas.drawCircle(Offset(bc.dx + math.cos(a) * pr * 1.1, bc.dy + math.sin(a) * pr * 1.1), pr * 0.72, petalPaint);
+    }
+    canvas.drawCircle(bc, pr * 0.48, Paint()..color = const Color(0xFFFFF8DC));
+
+    // Centered flower/season calligraphy with generous clearance from top corner
     _drawText(
       canvas,
       kFlowerNames[idx],
-      Offset(w * 0.54, h * 0.56),
-      h * 0.46,
+      Offset(w * 0.50, h * 0.62),
+      h * 0.42,
       primary,
     );
-
-    // Tiny petal flourish
-    canvas.drawCircle(Offset(w * 0.78, h * 0.22), w * 0.07, Paint()..color = const Color(0xFFD97706).withValues(alpha: 0.75));
   }
 
   @override
