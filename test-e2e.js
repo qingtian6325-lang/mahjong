@@ -35,9 +35,11 @@ function createServer() {
         js: 'application/javascript',
         svg: 'image/svg+xml',
         json: 'application/json',
-        webmanifest: 'application/manifest+json'
+        webmanifest: 'application/manifest+json',
+        mp3: 'audio/mpeg',
+        wav: 'audio/wav'
       }[ext] || 'text/plain';
-      res.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' });
+      res.writeHead(200, { 'Content-Type': mime });
       fs.createReadStream(filePath).pipe(res);
     } else {
       res.writeHead(404);
@@ -282,24 +284,34 @@ async function runTests() {
   const renamed = await page.$eval('#seatNameText_human', el => el.textContent.trim());
   if (renamed !== '赌神高进') throw new Error('Rename failed! Got: ' + renamed);
 
-  // TEST 7: Voice Speech System
-  console.log('\n[TEST 7] Testing Voice Speech & Pattern Callout...');
-  const speechRes = await page.evaluate(() => {
-    const captured = [];
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.speak = u => captured.push(u.text);
-    }
+  // TEST 7: Studio 4-Character MP3 Voice Pack & 3-Layer SFX
+  console.log('\n[TEST 7] Testing 4-Character Studio MP3 Voice Pack & 3-Layer SFX...');
+  const voiceRes = await page.evaluate(async () => {
     window.MahjongAudio.speakTile(10, 0);
     window.MahjongAudio.speakAction('peng', 1);
     window.MahjongAudio.speakPattern('四飞天胡！', 0);
+    window.MahjongAudio.speakPhrase('快点出牌啊，花儿都谢了！', 2);
     window.MahjongAudio.playShuffle();
     window.MahjongAudio.playTileDrop();
     window.MahjongAudio.playTianhu();
-    return captured;
+    await new Promise(r => setTimeout(r, 140));
+    const clips = window.MahjongAudio.lastVoiceClips;
+    const checks = [];
+    for (const url of ['./audio/voice/v0/tile_10.mp3', './audio/voice/v1/act_peng.mp3', './audio/voice/v0/pat_sifeitianhu.mp3', './audio/voice/v2/phrase_0.mp3', './audio/sfx/peng.mp3', './audio/sfx/hu.mp3']) {
+      const resp = await fetch(url);
+      const buf = await resp.arrayBuffer();
+      checks.push({ url, status: resp.status, bytes: buf.byteLength });
+    }
+    return { clips, checks };
   });
-  console.log(`- Captured Speech: ${JSON.stringify(speechRes)}`);
-  if (!speechRes.includes('二条') || !speechRes.includes('四飞天胡！')) {
-    throw new Error('Speech synthesis test failed: ' + JSON.stringify(speechRes));
+  console.log(`- Studio Voice Clips Triggered: ${JSON.stringify(voiceRes.clips)}`);
+  console.log(`- Studio MP3 Asset Checks: ${JSON.stringify(voiceRes.checks)}`);
+  if (!voiceRes.clips.some(c => c.includes('v0/tile_10.mp3')) ||
+      !voiceRes.clips.some(c => c.includes('v1/act_peng.mp3')) ||
+      !voiceRes.clips.some(c => c.includes('v0/pat_sifeitianhu.mp3')) ||
+      !voiceRes.clips.some(c => c.includes('v2/phrase_0.mp3')) ||
+      voiceRes.checks.some(c => c.status !== 200 || c.bytes < 1000)) {
+    throw new Error('Studio audio pack verification failed: ' + JSON.stringify(voiceRes));
   }
 
   // TEST 8: Rich Settlement Modal with Melds, Wild-As Badge & Pattern Badges

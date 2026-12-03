@@ -368,7 +368,7 @@ class _LobbyScreenState extends State<LobbyScreen> with SingleTickerProviderStat
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: pal.goldMid.withValues(alpha: 0.4)),
                 ),
-                child: Text('v4.0 Native', style: parlorText(size: 10, color: pal.goldBright)),
+                child: Text('v4.1 Native', style: parlorText(size: 10, color: pal.goldBright)),
               ),
             ],
           ),

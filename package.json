@@ -1,10 +1,10 @@
 {
   "name": "mahjong-master",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "description": "Cross-platform 4-Player Mahjong (Native Flutter iOS/Android App + Web/PWA)",
   "main": "index.html",
   "scripts": {
-    "start": "node -e \"const http=require('http'),fs=require('fs'),path=require('path');http.createServer((req,res)=>{let f=req.url.split('?')[0];if(f==='/')f='/index.html';let p=path.join(__dirname,f);if(fs.existsSync(p)){let ext=path.extname(p);let m={'html':'text/html','css':'text/css','js':'application/javascript','svg':'image/svg+xml','png':'image/png','json':'application/json','webmanifest':'application/manifest+json'}[ext.slice(1)]||'text/plain';res.writeHead(200,{'Content-Type':m+'; charset=utf-8'});fs.createReadStream(p).pipe(res);}else{res.writeHead(404);res.end('Not found');}}).listen(8080,()=>console.log('Server running at http://localhost:8080/'));\"",
+    "start": "node -e \"const http=require('http'),fs=require('fs'),path=require('path');http.createServer((req,res)=>{let f=req.url.split('?')[0];if(f==='/')f='/index.html';let p=path.join(__dirname,f);if(fs.existsSync(p)){let ext=path.extname(p);let m={'html':'text/html','css':'text/css','js':'application/javascript','svg':'image/svg+xml','png':'image/png','json':'application/json','webmanifest':'application/manifest+json','mp3':'audio/mpeg','wav':'audio/wav'}[ext.slice(1)]||'text/plain';res.writeHead(200,{'Content-Type':m});fs.createReadStream(p).pipe(res);}else{res.writeHead(404);res.end('Not found');}}).listen(8080,()=>console.log('Server running at http://localhost:8080/'));\"",
     "test": "node test-engine.js",
     "test:e2e": "node test-e2e.js"
   },

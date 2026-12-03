@@ -30,7 +30,7 @@ void main() {
     expect(find.text('打 麻 将'), findsOneWidget);
     expect(find.text('开始单人对局'), findsOneWidget);
     expect(find.text('好友联机对战'), findsOneWidget);
-    expect(find.text('v4.0 Native'), findsOneWidget);
+    expect(find.text('v4.1 Native'), findsOneWidget);
 
     await tester.tap(find.text('开始单人对局'));
     await tester.pump(const Duration(milliseconds: 500));

@@ -1,7 +1,7 @@
 name: mahjong_master
 description: "麻将大师 · 豪华翡翠雀馆 (100% Native Flutter Mahjong App for iOS & Android)"
 publish_to: 'none'
-version: 4.0.0+20
+version: 4.1.0+21
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -24,5 +24,9 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/audio/
+    - assets/audio/sfx/
+    - assets/audio/voice/v0/
+    - assets/audio/voice/v1/
+    - assets/audio/voice/v2/
+    - assets/audio/voice/v3/
     - assets/images/

@@ -153,10 +153,9 @@ jobs:
           tag_name: "v${{ needs.build-android.outputs.version }}"
           name: "打麻将 Mahjong v${{ needs.build-android.outputs.version }} (100% 纯原生 iOS & Android + Web)"
           body: |
-            ### 🀄 打麻将 (Mahjong Master) 纯原生重构大版本 v${{ needs.build-android.outputs.version }}
+            ### 🀄 打麻将 (Mahjong Master) 纯原生旗舰版 v${{ needs.build-android.outputs.version }}
 
-            **已彻底移除 Capacitor 与所有 WebView 网页套壳！**  
-            Android APK 与 iOS IPA 现由 **Flutter / Dart AOT 原生编译**为 100% 纯原生 ARM64 应用程序（Skia/Impeller 60FPS GPU 渲染 + 原生 WAV 音频池 + 原生普通话 TTS + 触感反馈），并与网页版共用同一套实时联机协议，三端无缝同桌对战！
+            **100% 纯原生 Flutter ARM64 应用（零 Capacitor / 零网页套壳）+ 工作室级四家独立角色语音包与三层立体牌桌音效！**
 
             #### 📦 直接下载安装 (Direct Downloads):
             - **Android 纯原生安装包 (APK)**: `Mahjong-v${{ needs.build-android.outputs.version }}.apk`（支持 Android 6.0 ~ 15 直接安装）
@@ -164,16 +163,14 @@ jobs:
             - **iOS 开发者包**: `Mahjong-iOS-App-v${{ needs.build-android.outputs.version }}.zip`
             - **Web / PWA 在线畅玩（与原生 App 跨端联机）**: https://qingtian6325-lang.github.io/mahjong/
 
-            #### ✨ v${{ needs.build-android.outputs.version }} 核心亮点：
-            1. **📱 100% 纯原生 App 架构（零 Capacitor / 零套壳）**：
-               - 原生 Dart 精确规则引擎 + GPU 硬件加速 3D 矢量骨瓷麻将牌（全部 43 张万/条/筒/风/箭/飛/花牌均以 `CustomPainter` 超清矢量化绘制，任意分辨率绝不糊边）。
-               - 原生多声道 WAV 实景骨瓷音效池（洗牌、摸牌、扣桌、吃碰杠、胡牌、古筝 BGM）+ 系统原生普通话语音报牌与触觉震动反馈。
-            2. **🀄「飛」万能牌完整规则引擎**：
-               - 精确 DP 胡牌引擎（彻底修复 `8/9 + 飛` 边缘顺子、支持七对子、豪华七对、十三幺、**开局四飞天胡 / 局中四飞齐聚**）。
-               - **飞牌吃牌**（1 张真牌 + 1 张飞，自由弹窗选择飞代哪张牌并显示 `代X` 徽标）与 **飞牌碰牌**（1 张真牌 + 1 张飞，提示 `含飞`，优先消耗 2 张真牌）。
-               - 手牌中的「飛」严格锁定禁止打出；杠牌严格要求 4 张真实同牌。
-            3. **🎨 豪华立体国风雀馆 UI/UX & 跨端联机**：
-               - 翡翠雀绿 / 曜石黑金 / 朱砂吉庆三套主题、无重叠电子罗盘与回合光束、60FPS 水墨金光与金币礼花粒子、支持上滑出牌与双击出牌。
-               - 内置 4 位房号 + 二维码实时联机，iOS 原生 App、Android 原生 App 与 Web 浏览器实时同桌对战！
+            #### 🎙️ v${{ needs.build-android.outputs.version }} 声效与语音重磅升级（彻底告别机械 AI 感）：
+            1. **🎭 四家独立角色预录语音包（248 条工作室混音 MP3，仅 1.38 MB）**：
+               - 彻底弃用平板机械的系统即时 TTS，改为离线预录 + 雀馆声学混音（零延迟静音裁剪 + 临场感 EQ/压缩 + 木质牌馆早反射混响 + BGM 自动压低闪避）：
+               - 东家（爽朗女声）、南家（霸气男声）、西家（俏皮女生）、北家（沉稳大叔），涵盖全部 34 张报牌、吃/碰/明杠/暗杠/补杠/花杠/胡啦/自摸啦/四飞天胡、13 种荣耀牌型与 6 句快捷吐槽语音！
+               - 预留标准化目录 `assets/audio/voice/v0~v3/` 与 `assets/audio/sfx/`，随时可用自己与好友的真实录音一键覆盖替换！
+            2. **🥁 商业手遊级「吃 / 碰 / 杠 / 胡」三层物理音效**：
+               - 升级骨瓷拍桌+回弹、竹板脆响、中国堂鼓、双击战鼓、大铜锣、古筝扫弦与金币雨三层叠加声效，搭配多声道独立混音与触觉震动。
+            3. **🀄「飛」万能牌全能引擎 + 豪华国风雀馆**：
+               - 精确 DP 胡牌（修复 `8/9+飛`、七对子、十三幺、四飞天胡）、1实+1飞吃碰、严格禁打飞、4真牌杠牌、三套主题与 iOS/Android/Web 跨端 4 位房号二维码联机！
           files: |
             dist/*

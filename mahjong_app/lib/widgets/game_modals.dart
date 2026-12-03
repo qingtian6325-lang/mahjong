@@ -822,7 +822,7 @@ Future<void> showRulesDialog(BuildContext context, TableTheme theme) {
       return ParlorDialogShell(
         theme: theme,
         title: '📖 麻将玩法与「飛」万能牌规则',
-        subtitle: 'v4.0.0 豪华立体国风雀馆 · 纯原生引擎',
+        subtitle: 'v4.1.0 豪华立体国风雀馆 · 纯原生引擎',
         onClose: () => Navigator.of(ctx).pop(),
         child: Column(
           children: [
@@ -1001,7 +1001,7 @@ class _SettingsDialogBodyState extends State<_SettingsDialogBody> {
         return ParlorDialogShell(
           theme: c.theme,
           title: '⚙️ 雀馆设置与声效',
-          subtitle: '打麻将 Native v4.0.0 · 纯原生引擎（无网页套壳）',
+          subtitle: '打麻将 Native v4.1.0 · 纯原生引擎（无网页套壳）',
           onClose: () => Navigator.of(context).pop(),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

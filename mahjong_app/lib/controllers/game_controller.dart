@@ -779,7 +779,7 @@ class GameController extends ChangeNotifier {
     final actWord = isFlowerKong ? '花杠' : '杠';
     triggerVfx(actWord, '$label · 每家 $perPlayer 分', 'gang');
     audio.playGang();
-    audio.speakAction(actWord, pIdx);
+    audio.speakAction(label, pIdx);
     showSpeechBubble(pIdx, '$label！');
     showToast('${players[pIdx].name} $label，每家给 $perPlayer 分');
     _emitEvent(isFlowerKong ? 'flower' : 'gang', pIdx, {'title': actWord, 'sub': label});
