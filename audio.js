@@ -1,27 +1,33 @@
 /**
- * Web Audio API Sound Synthesizer for Mahjong
- * Authentic, zero-dependency, works completely offline and cross-platform (iOS, Android, Web).
+ * Web Audio API Authentic Mahjong Sound Engine (v3.0.0)
+ * Physical bone-porcelain tile acoustics, felt table impact resonance, cascading tile shuffle,
+ * traditional Guzheng & Bamboo Flute pentatonic BGM, and expressive Mandarin voice synthesis.
+ * Zero external audio file dependencies — instant offline playback on Web, Android APK & iOS IPA.
  */
 (function() {
   'use strict';
 
   var audioCtx = null;
+  var noiseBuffer = null;
   var isMuted = false;
   var isVoiceMuted = false;
   var chineseVoice = null;
 
+  /* ================= Voice Selection (Natural Mandarin Priority) ================= */
   function scoreVoiceQuality(v) {
     var name = (v.name || '').toLowerCase();
     var lang = (v.lang || '').toLowerCase();
     var score = 0;
-    if (lang.indexOf('cn') !== -1 || lang.indexOf('hans') !== -1 || lang === 'zh-cn' || lang === 'zh_cn') score += 30;
-    else if (lang.indexOf('tw') !== -1 || lang.indexOf('hk') !== -1) score += 15;
+    if (lang === 'zh-cn' || lang === 'zh_cn' || lang.indexOf('zh-hans') !== -1 || lang.indexOf('cmn-hans') !== -1) score += 35;
+    else if (lang.indexOf('cn') !== -1) score += 30;
+    else if (lang.indexOf('tw') !== -1 || lang.indexOf('hk') !== -1) score += 12;
+
     if (name.indexOf('natural') !== -1 || name.indexOf('neural') !== -1 || name.indexOf('online') !== -1) score += 100;
-    if (name.indexOf('xiaoxiao') !== -1 || name.indexOf('晓晓') !== -1 || name.indexOf('yunxi') !== -1 || name.indexOf('云希') !== -1 || name.indexOf('xiaoyi') !== -1) score += 90;
-    if (name.indexOf('premium') !== -1 || name.indexOf('enhanced') !== -1 || name.indexOf('siri') !== -1) score += 80;
-    if (name.indexOf('ting-ting') !== -1 || name.indexOf('tingting') !== -1 || name.indexOf('婷婷') !== -1 || name.indexOf('meijia') !== -1 || name.indexOf('美佳') !== -1) score += 65;
-    if (name.indexOf('google') !== -1) score += 55;
-    if (v.localService === false) score += 20;
+    if (name.indexOf('xiaoxiao') !== -1 || name.indexOf('晓晓') !== -1 || name.indexOf('yunxi') !== -1 || name.indexOf('云希') !== -1 || name.indexOf('xiaoyi') !== -1 || name.indexOf('yunjian') !== -1) score += 95;
+    if (name.indexOf('premium') !== -1 || name.indexOf('enhanced') !== -1 || name.indexOf('siri') !== -1) score += 82;
+    if (name.indexOf('tingting') !== -1 || name.indexOf('ting-ting') !== -1 || name.indexOf('婷婷') !== -1 || name.indexOf('meijia') !== -1 || name.indexOf('美佳') !== -1 || name.indexOf('sinji') !== -1) score += 68;
+    if (name.indexOf('google') !== -1) score += 58;
+    if (v.localService === false) score += 18;
     return score;
   }
 
@@ -51,8 +57,133 @@
     } catch (e) {}
   }
 
+  /* ================= AudioContext & Shared Noise Buffer ================= */
+  function getAudioContext() {
+    if (!audioCtx && typeof window !== 'undefined') {
+      var AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (AudioContextClass) {
+        audioCtx = new AudioContextClass();
+      }
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      try { audioCtx.resume(); } catch (e) {}
+    }
+    return audioCtx;
+  }
+
+  function getNoiseBuffer(ctx) {
+    if (noiseBuffer && noiseBuffer.sampleRate === ctx.sampleRate) return noiseBuffer;
+    var length = Math.floor(ctx.sampleRate * 0.5);
+    var buf = ctx.createBuffer(1, length, ctx.sampleRate);
+    var data = buf.getChannelData(0);
+    for (var i = 0; i < length; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    noiseBuffer = buf;
+    return buf;
+  }
+
+  // Synthesize a single crisp porcelain/bone tile click at scheduled time `t`
+  function triggerPorcelainClack(ctx, t, pitchScale, gainScale) {
+    var ps = pitchScale || 1.0;
+    var gs = gainScale || 1.0;
+
+    // Layer A: Bandpass noise transient (hard bone contact click)
+    var src = ctx.createBufferSource();
+    src.buffer = getNoiseBuffer(ctx);
+    var bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(3400 * ps, t);
+    bp.Q.setValueAtTime(2.6, t);
+    var nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.0001, t);
+    nGain.gain.linearRampToValueAtTime(0.55 * gs, t + 0.002);
+    nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.022);
+    src.connect(bp);
+    bp.connect(nGain);
+    nGain.connect(ctx.destination);
+    src.start(t);
+    src.stop(t + 0.028);
+
+    // Layer B: High-Q ceramic resonant modes (2150Hz & 3900Hz)
+    [2150, 3880].forEach(function(freq, idx) {
+      var osc = ctx.createOscillator();
+      var g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq * ps, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * ps * 0.84, t + 0.026);
+      var amp = (idx === 0 ? 0.28 : 0.16) * gs;
+      g.gain.setValueAtTime(amp, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.028);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.032);
+    });
+  }
+
+  // Synthesize wooden/felt table impact thump at scheduled time `t`
+  function triggerFeltThump(ctx, t, gainScale) {
+    var gs = gainScale || 1.0;
+    var osc = ctx.createOscillator();
+    var filter = ctx.createBiquadFilter();
+    var g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(240, t);
+    osc.frequency.exponentialRampToValueAtTime(58, t + 0.085);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(480, t);
+    g.gain.setValueAtTime(0.65 * gs, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+    osc.connect(filter);
+    filter.connect(g);
+    g.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.095);
+  }
+
+  // Synthesize rich plucked Guzheng string note with harmonics + warm decay
+  function playGuzhengPluck(ctx, freq, dest, startTime, vol, decay) {
+    if (!freq) return;
+    var t = startTime || ctx.currentTime;
+    var d = decay || 0.85;
+    var v = vol || 0.22;
+
+    // Fundamental + 2nd + 3rd harmonic for authentic silk-string timbre
+    var harmonics = [
+      { mult: 1, type: 'triangle', weight: 1.0, dec: d },
+      { mult: 2, type: 'sine', weight: 0.42, dec: d * 0.65 },
+      { mult: 3, type: 'sine', weight: 0.16, dec: d * 0.38 }
+    ];
+
+    harmonics.forEach(function(h) {
+      var osc = ctx.createOscillator();
+      var filter = ctx.createBiquadFilter();
+      var g = ctx.createGain();
+
+      osc.type = h.type;
+      osc.frequency.setValueAtTime(freq * h.mult, t);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(Math.min(8000, freq * h.mult * 4.5), t);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(180, freq * h.mult * 1.15), t + h.dec);
+
+      g.gain.setValueAtTime(0.0005, t);
+      g.gain.linearRampToValueAtTime(v * h.weight, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + h.dec);
+
+      osc.connect(filter);
+      filter.connect(g);
+      g.connect(dest);
+
+      osc.start(t);
+      osc.stop(t + h.dec + 0.03);
+    });
+  }
+
+  /* ================= Traditional Chinese Guzheng BGM Sequencer ================= */
   var isBgmMuted = false;
-  var bgmVolume = 0.35;
+  var bgmVolume = 0.32;
   var bgmMasterGain = null;
   var bgmInterval = null;
   var bgmStep = 0;
@@ -65,26 +196,17 @@
     C5: 523.25, D5: 587.33, E5: 659.25, G5: 783.99, A5: 880.00
   };
 
-  // 32-step traditional Chinese leisure pentatonic melody pattern
+  // 64-step graceful Jiangnan silk-and-bamboo pentatonic phrase
   var BGM_PATTERN = [
-    ['E4', 'C3'], null, ['G4', null], null, ['A4', 'G3'], null, ['G4', null], null,
-    ['E4', 'C3'], null, ['D4', null], null, ['C4', 'A3'], null, ['D4', null], ['E4', null],
-    ['G4', 'E3'], null, ['C5', null], null, ['D5', 'G3'], null, ['C5', null], null,
-    ['A4', 'A3'], null, ['G4', null], null, ['E4', 'C3'], ['D4', null], ['C4', 'G3'], null
+    ['E4', 'C3'], null, ['G4', null], null, ['A4', 'G3'], null, ['G4', null], ['E4', null],
+    ['D4', 'A3'], null, ['E4', null], null, ['C4', 'G3'], null, ['D4', null], null,
+    ['E4', 'C3'], null, ['G4', null], ['A4', null], ['C5', 'G3'], null, ['A4', null], null,
+    ['G4', 'E3'], null, ['E4', null], null, ['D4', 'G3'], null, null, null,
+    ['C5', 'A3'], null, ['D5', null], null, ['E5', 'G3'], null, ['D5', null], ['C5', null],
+    ['A4', 'C3'], null, ['G4', null], null, ['A4', 'E3'], null, ['G4', null], null,
+    ['E4', 'C3'], null, ['G4', null], null, ['A4', 'G3'], ['G4', null], ['E4', null], ['D4', null],
+    ['C4', 'C3'], null, ['E4', 'G3'], null, ['C4', 'C3'], null, null, null
   ];
-
-  function getAudioContext() {
-    if (!audioCtx) {
-      var AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (AudioContextClass) {
-        audioCtx = new AudioContextClass();
-      }
-    }
-    if (audioCtx && audioCtx.state === 'suspended') {
-      audioCtx.resume();
-    }
-    return audioCtx;
-  }
 
   function getBgmMasterGain(ctx) {
     if (!bgmMasterGain && ctx) {
@@ -93,31 +215,6 @@
       bgmMasterGain.connect(ctx.destination);
     }
     return bgmMasterGain;
-  }
-
-  function playPluckNote(ctx, freq, dest, vol, decayTime) {
-    if (!freq) return;
-    var now = ctx.currentTime;
-    var osc = ctx.createOscillator();
-    var gain = ctx.createGain();
-    var filter = ctx.createBiquadFilter();
-
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(freq, now);
-
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(freq * 3.2, now);
-    filter.frequency.exponentialRampToValueAtTime(freq * 0.9, now + (decayTime || 0.65));
-
-    gain.gain.setValueAtTime(vol || 0.22, now);
-    gain.gain.exponentialRampToValueAtTime(0.0005, now + (decayTime || 0.65));
-
-    osc.connect(filter);
-    filter.connect(gain);
-    gain.connect(dest);
-
-    osc.start(now);
-    osc.stop(now + (decayTime || 0.68));
   }
 
   function tickBgm() {
@@ -130,13 +227,14 @@
     bgmStep++;
 
     if (item) {
+      var now = ctx.currentTime;
       var melodyKey = item[0];
       var bassKey = item[1];
       if (melodyKey && PENTA[melodyKey]) {
-        playPluckNote(ctx, PENTA[melodyKey], master, 0.26, 0.65);
+        playGuzhengPluck(ctx, PENTA[melodyKey], master, now, 0.22, 0.95);
       }
       if (bassKey && PENTA[bassKey]) {
-        playPluckNote(ctx, PENTA[bassKey], master, 0.18, 0.85);
+        playGuzhengPluck(ctx, PENTA[bassKey], master, now, 0.14, 1.35);
       }
     }
   }
@@ -155,9 +253,9 @@
       bgmDroneOsc2.frequency.setValueAtTime(PENTA.G3, ctx.currentTime);
 
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(260, ctx.currentTime);
+      filter.frequency.setValueAtTime(230, ctx.currentTime);
 
-      droneGain.gain.setValueAtTime(0.045, ctx.currentTime);
+      droneGain.gain.setValueAtTime(0.032, ctx.currentTime);
 
       bgmDroneOsc1.connect(filter);
       bgmDroneOsc2.connect(filter);
@@ -180,11 +278,11 @@
     }
   }
 
-  // Auto-unlock on first user gesture (critical for iOS Safari and mobile Chrome)
+  // Auto-unlock on first user gesture (iOS Safari, Android WebView & Desktop)
   function unlockAudio() {
     var ctx = getAudioContext();
     if (ctx && ctx.state === 'suspended') {
-      ctx.resume();
+      try { ctx.resume(); } catch (e) {}
     }
     if (!MahjongAudio.bgmMuted) {
       MahjongAudio.startBGM();
@@ -196,66 +294,51 @@
         window.speechSynthesis.speak(dummy);
       } catch (e) {}
     }
-    window.removeEventListener('touchstart', unlockAudio);
-    window.removeEventListener('click', unlockAudio);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('touchstart', unlockAudio);
+      window.removeEventListener('click', unlockAudio);
+    }
   }
-  window.addEventListener('touchstart', unlockAudio, { passive: true });
-  window.addEventListener('click', unlockAudio, { passive: true });
+  if (typeof window !== 'undefined') {
+    window.addEventListener('touchstart', unlockAudio, { passive: true });
+    window.addEventListener('click', unlockAudio, { passive: true });
+  }
 
   var MahjongAudio = {
-    get muted() {
-      return isMuted;
-    },
+    get muted() { return isMuted; },
     set muted(val) {
       isMuted = !!val;
-      try {
-        localStorage.setItem('mj_muted', isMuted ? '1' : '0');
-      } catch (e) {}
+      try { localStorage.setItem('mj_muted', isMuted ? '1' : '0'); } catch (e) {}
       if (isMuted && typeof window !== 'undefined' && 'speechSynthesis' in window) {
         try { window.speechSynthesis.cancel(); } catch (e) {}
       }
     },
 
-    get voiceMuted() {
-      return isVoiceMuted;
-    },
+    get voiceMuted() { return isVoiceMuted; },
     set voiceMuted(val) {
       isVoiceMuted = !!val;
-      try {
-        localStorage.setItem('mj_voice_muted', isVoiceMuted ? '1' : '0');
-      } catch (e) {}
+      try { localStorage.setItem('mj_voice_muted', isVoiceMuted ? '1' : '0'); } catch (e) {}
       if (isVoiceMuted && typeof window !== 'undefined' && 'speechSynthesis' in window) {
         try { window.speechSynthesis.cancel(); } catch (e) {}
       }
     },
 
-    get bgmMuted() {
-      return isBgmMuted;
-    },
+    get bgmMuted() { return isBgmMuted; },
     set bgmMuted(val) {
       isBgmMuted = !!val;
-      try {
-        localStorage.setItem('mj_bgm_muted', isBgmMuted ? '1' : '0');
-      } catch (e) {}
+      try { localStorage.setItem('mj_bgm_muted', isBgmMuted ? '1' : '0'); } catch (e) {}
       var ctx = getAudioContext();
       if (ctx && bgmMasterGain) {
         bgmMasterGain.gain.setValueAtTime(isBgmMuted ? 0 : bgmVolume, ctx.currentTime);
       }
-      if (isBgmMuted) {
-        this.stopBGM();
-      } else {
-        this.startBGM();
-      }
+      if (isBgmMuted) this.stopBGM();
+      else this.startBGM();
     },
 
-    get bgmVolume() {
-      return bgmVolume;
-    },
+    get bgmVolume() { return bgmVolume; },
     set bgmVolume(val) {
-      bgmVolume = Math.max(0, Math.min(1, parseFloat(val) || 0.35));
-      try {
-        localStorage.setItem('mj_bgm_vol', String(bgmVolume));
-      } catch (e) {}
+      bgmVolume = Math.max(0, Math.min(1, parseFloat(val) || 0.32));
+      try { localStorage.setItem('mj_bgm_vol', String(bgmVolume)); } catch (e) {}
       var ctx = getAudioContext();
       if (ctx && bgmMasterGain && !isBgmMuted) {
         bgmMasterGain.gain.setValueAtTime(bgmVolume, ctx.currentTime);
@@ -268,12 +351,10 @@
       if (!ctx) return;
       var master = getBgmMasterGain(ctx);
       master.gain.setValueAtTime(isBgmMuted ? 0 : bgmVolume, ctx.currentTime);
-
       startBgmDrone(ctx, master);
-
       if (!bgmInterval) {
         bgmStep = 0;
-        bgmInterval = setInterval(tickBgm, 290);
+        bgmInterval = setInterval(tickBgm, 320);
       }
     },
 
@@ -296,192 +377,206 @@
         isBgmMuted = (localStorage.getItem('mj_bgm_muted') === '1');
         isVoiceMuted = (localStorage.getItem('mj_voice_muted') === '1');
         var v = localStorage.getItem('mj_bgm_vol');
-        if (v !== null) bgmVolume = parseFloat(v) || 0.35;
+        if (v !== null) bgmVolume = parseFloat(v) || 0.32;
       } catch (e) {}
     },
 
-    // 1. Crisp tile tap / select
+    // 1. Cascading bone-mahjong shuffle wash (开局洗牌哗啦声)
+    playShuffle: function() {
+      if (isMuted) return;
+      var ctx = getAudioContext();
+      if (!ctx) return;
+      var now = ctx.currentTime;
+      for (var i = 0; i < 14; i++) {
+        var offset = i * 0.036 + Math.random() * 0.015;
+        var pScale = 0.85 + Math.random() * 0.35;
+        var gScale = 0.25 + (1 - Math.abs(i - 6) / 8) * 0.35;
+        triggerPorcelainClack(ctx, now + offset, pScale, gScale);
+      }
+    },
+
+    // 2. Soft tile draw slide + gentle ivory click (摸牌轻滑声)
+    playTileDraw: function() {
+      if (isMuted) return;
+      var ctx = getAudioContext();
+      if (!ctx) return;
+      var now = ctx.currentTime;
+
+      // Subtle felt friction slide
+      var src = ctx.createBufferSource();
+      src.buffer = getNoiseBuffer(ctx);
+      var hp = ctx.createBiquadFilter();
+      hp.type = 'bandpass';
+      hp.frequency.setValueAtTime(1600, now);
+      hp.Q.setValueAtTime(1.4, now);
+      var g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.14, now + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+      src.connect(hp);
+      hp.connect(g);
+      g.connect(ctx.destination);
+      src.start(now);
+      src.stop(now + 0.08);
+
+      // Gentle porcelain settle click
+      triggerPorcelainClack(ctx, now + 0.045, 1.08, 0.45);
+    },
+
+    // 3. Crisp tile tap / select (选牌清脆轻敲声)
     playTileClick: function() {
       if (isMuted) return;
       var ctx = getAudioContext();
       if (!ctx) return;
-
       var now = ctx.currentTime;
-      var osc = ctx.createOscillator();
-      var gain = ctx.createGain();
-
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(2200, now);
-      osc.frequency.exponentialRampToValueAtTime(450, now + 0.035);
-
-      gain.gain.setValueAtTime(0.3, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-
-      osc.start(now);
-      osc.stop(now + 0.04);
+      triggerPorcelainClack(ctx, now, 1.15 + (Math.random() - 0.5) * 0.08, 0.52);
     },
 
-    // 2. Authentic bone porcelain tile discard slap on felt table (清脆骨瓷扣桌啪！带台呢回响)
+    // 4. Authentic bone porcelain tile discard slap on felt table (清脆骨瓷扣桌啪！)
     playTileDrop: function() {
       if (isMuted) return;
       var ctx = getAudioContext();
       if (!ctx) return;
-
       var now = ctx.currentTime;
-
-      // Heavy body resonance (table thump / 台呢沉厚共鸣)
-      var osc1 = ctx.createOscillator();
-      var gain1 = ctx.createGain();
-      osc1.type = 'triangle';
-      osc1.frequency.setValueAtTime(320, now);
-      osc1.frequency.exponentialRampToValueAtTime(55, now + 0.085);
-      gain1.gain.setValueAtTime(0.75, now);
-      gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
-      osc1.connect(gain1);
-      gain1.connect(ctx.destination);
-      osc1.start(now);
-      osc1.stop(now + 0.09);
-
-      // Sharp porcelain ivory click transient (清脆骨牌接触瞬间高频爆音)
-      var osc2 = ctx.createOscillator();
-      var gain2 = ctx.createGain();
-      osc2.type = 'sine';
-      osc2.frequency.setValueAtTime(2800, now);
-      osc2.frequency.exponentialRampToValueAtTime(650, now + 0.035);
-      gain2.gain.setValueAtTime(0.6, now);
-      gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
-      osc2.connect(gain2);
-      gain2.connect(ctx.destination);
-      osc2.start(now);
-      osc2.stop(now + 0.04);
-
-      // Wood table click overtone
-      var osc3 = ctx.createOscillator();
-      var gain3 = ctx.createGain();
-      osc3.type = 'triangle';
-      osc3.frequency.setValueAtTime(1150, now);
-      osc3.frequency.exponentialRampToValueAtTime(280, now + 0.045);
-      gain3.gain.setValueAtTime(0.35, now);
-      gain3.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
-      osc3.connect(gain3);
-      gain3.connect(ctx.destination);
-      osc3.start(now);
-      osc3.stop(now + 0.05);
+      var jitter = 0.96 + Math.random() * 0.08;
+      triggerPorcelainClack(ctx, now, jitter, 1.0);
+      triggerFeltThump(ctx, now + 0.004, 0.95);
     },
 
-    // 3. Chi (吃) - Pleasant rising musical chime with vibrato
+    // 5. Gentle wooden knock for forbidden tile tap (禁打/飞牌不可打出提示音)
+    playForbidden: function() {
+      if (isMuted) return;
+      var ctx = getAudioContext();
+      if (!ctx) return;
+      var now = ctx.currentTime;
+      [280, 210].forEach(function(freq, idx) {
+        var t = now + idx * 0.07;
+        var osc = ctx.createOscillator();
+        var g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, t);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.65, t + 0.06);
+        g.gain.setValueAtTime(0.24, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.065);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.07);
+      });
+    },
+
+    // 6. Flower replacement sparkle (补花清灵古筝泛音)
+    playFlower: function() {
+      if (isMuted) return;
+      var ctx = getAudioContext();
+      if (!ctx) return;
+      var now = ctx.currentTime;
+      [523.25, 659.25, 783.99, 1046.50].forEach(function(freq, i) {
+        playGuzhengPluck(ctx, freq, ctx.destination, now + i * 0.045, 0.22, 0.48);
+      });
+    },
+
+    // 7. Chi (吃) - Double tile snap + crisp rising guzheng triad
     playChi: function() {
       if (isMuted) return;
       var ctx = getAudioContext();
       if (!ctx) return;
       var now = ctx.currentTime;
-
+      triggerPorcelainClack(ctx, now, 1.05, 0.85);
+      triggerPorcelainClack(ctx, now + 0.055, 1.12, 0.75);
+      triggerFeltThump(ctx, now + 0.01, 0.7);
       [523.25, 659.25, 783.99].forEach(function(freq, i) {
-        var osc = ctx.createOscillator();
-        var gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, now + i * 0.065);
-        gain.gain.setValueAtTime(0.38, now + i * 0.065);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.065 + 0.28);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now + i * 0.065);
-        osc.stop(now + i * 0.065 + 0.29);
+        playGuzhengPluck(ctx, freq, ctx.destination, now + 0.03 + i * 0.06, 0.28, 0.42);
       });
     },
 
-    // 4. Peng (碰) - Resonant punchy chime (清脆铜钟碰牌音)
+    // 8. Peng (碰) - Heavy double-tile slam + resonant temple bell chime
     playPeng: function() {
       if (isMuted) return;
       var ctx = getAudioContext();
       if (!ctx) return;
       var now = ctx.currentTime;
-
+      triggerPorcelainClack(ctx, now, 0.94, 1.05);
+      triggerPorcelainClack(ctx, now + 0.045, 1.02, 0.9);
+      triggerFeltThump(ctx, now, 1.1);
       [659.25, 987.77, 1318.51].forEach(function(freq, i) {
-        var osc = ctx.createOscillator();
-        var gain = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, now + i * 0.05);
-        gain.gain.setValueAtTime(0.42, now + i * 0.05);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.05 + 0.38);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now + i * 0.05);
-        osc.stop(now + i * 0.05 + 0.39);
+        playGuzhengPluck(ctx, freq, ctx.destination, now + 0.02 + i * 0.045, 0.32, 0.55);
       });
     },
 
-    // 5. Gang (杠) - Deep dramatic bronze gong with golden shimmer
+    // 9. Gang (杠) - Triple tile slam + deep Chinese drum + shimmering bronze gong
     playGang: function() {
       if (isMuted) return;
       var ctx = getAudioContext();
       if (!ctx) return;
       var now = ctx.currentTime;
+      triggerPorcelainClack(ctx, now, 0.9, 1.0);
+      triggerPorcelainClack(ctx, now + 0.04, 0.98, 0.95);
+      triggerPorcelainClack(ctx, now + 0.08, 1.06, 0.85);
+      triggerFeltThump(ctx, now, 1.25);
 
-      // Deep gong fundamental
-      var osc = ctx.createOscillator();
-      var gain = ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(360, now);
-      osc.frequency.exponentialRampToValueAtTime(95, now + 0.65);
+      // Deep ceremonial war drum
+      var drum = ctx.createOscillator();
+      var dGain = ctx.createGain();
+      drum.type = 'sine';
+      drum.frequency.setValueAtTime(165, now);
+      drum.frequency.exponentialRampToValueAtTime(48, now + 0.45);
+      dGain.gain.setValueAtTime(0.75, now);
+      dGain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+      drum.connect(dGain);
+      dGain.connect(ctx.destination);
+      drum.start(now);
+      drum.stop(now + 0.52);
 
-      var filter = ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(950, now);
-      filter.frequency.exponentialRampToValueAtTime(260, now + 0.65);
-
-      gain.gain.setValueAtTime(0.65, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
-
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(ctx.destination);
-
-      osc.start(now);
-      osc.stop(now + 0.72);
-
-      // Shimmering bronze overtone
-      var osc2 = ctx.createOscillator();
-      var gain2 = ctx.createGain();
-      osc2.type = 'sine';
-      osc2.frequency.setValueAtTime(1440, now);
-      osc2.frequency.exponentialRampToValueAtTime(480, now + 0.4);
-      gain2.gain.setValueAtTime(0.3, now);
-      gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
-      osc2.connect(gain2);
-      gain2.connect(ctx.destination);
-      osc2.start(now);
-      osc2.stop(now + 0.42);
+      // Shimmering bronze gong overtones
+      [392, 587.33, 880, 1318.5].forEach(function(freq, idx) {
+        var osc = ctx.createOscillator();
+        var g = ctx.createGain();
+        osc.type = idx === 0 ? 'sawtooth' : 'sine';
+        var filt = ctx.createBiquadFilter();
+        filt.type = 'lowpass';
+        filt.frequency.setValueAtTime(1600, now);
+        filt.frequency.exponentialRampToValueAtTime(320, now + 0.72);
+        osc.frequency.setValueAtTime(freq, now);
+        g.gain.setValueAtTime(idx === 0 ? 0.24 : 0.16, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.75);
+        osc.connect(filt);
+        filt.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.78);
+      });
     },
 
-    // 6. Hu (胡) - Celebratory Chinese pentatonic victory fanfare
+    // 10. Hu (胡) - Grand traditional pentatonic fanfare + warm drum
     playHu: function() {
       if (isMuted) return;
       var ctx = getAudioContext();
       if (!ctx) return;
       var now = ctx.currentTime;
 
-      var notes = [523.25, 659.25, 783.99, 1046.50, 1318.51]; // C5, E5, G5, C6, E6
+      triggerFeltThump(ctx, now, 1.15);
+      var notes = [523.25, 659.25, 783.99, 1046.50, 1318.51];
       notes.forEach(function(freq, idx) {
-        var t = now + idx * 0.085;
+        playGuzhengPluck(ctx, freq, ctx.destination, now + idx * 0.08, 0.36, 0.78);
+      });
+      // Celebratory brass chord bloom
+      [523.25, 783.99, 1046.50].forEach(function(freq) {
         var osc = ctx.createOscillator();
-        var gain = ctx.createGain();
+        var g = ctx.createGain();
         osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, t);
-        gain.gain.setValueAtTime(0.45, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
-
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(t);
-        osc.stop(t + 0.56);
+        osc.frequency.setValueAtTime(freq, now + 0.36);
+        g.gain.setValueAtTime(0.001, now + 0.36);
+        g.gain.linearRampToValueAtTime(0.22, now + 0.42);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 1.15);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now + 0.36);
+        osc.stop(now + 1.2);
       });
     },
 
-    // 7. Zimo (自摸) - Grand celebratory jackpot cascade fanfare with shimmer & bells
+    // 11. Zimo (自摸) - Grand jackpot cascade + celebratory drum + coin shimmer
     playZimo: function() {
       if (isMuted) return;
       this.playHu();
@@ -489,36 +584,33 @@
       if (!ctx) return;
       var now = ctx.currentTime;
 
-      // Sparkling ascending cascade
       [659.25, 783.99, 987.77, 1046.50, 1318.51, 1567.98, 2093.00].forEach(function(freq, i) {
-        var t = now + 0.28 + i * 0.06;
-        var osc = ctx.createOscillator();
-        var gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, t);
-        gain.gain.setValueAtTime(0.32, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(t);
-        osc.stop(t + 0.51);
+        playGuzhengPluck(ctx, freq, ctx.destination, now + 0.25 + i * 0.055, 0.24, 0.65);
       });
 
-      // Warm celebration bass gong hit
       var bOsc = ctx.createOscillator();
       var bGain = ctx.createGain();
-      bOsc.type = 'triangle';
-      bOsc.frequency.setValueAtTime(220, now + 0.25);
-      bOsc.frequency.exponentialRampToValueAtTime(60, now + 0.85);
-      bGain.gain.setValueAtTime(0.5, now + 0.25);
-      bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+      bOsc.type = 'sine';
+      bOsc.frequency.setValueAtTime(180, now + 0.22);
+      bOsc.frequency.exponentialRampToValueAtTime(52, now + 0.9);
+      bGain.gain.setValueAtTime(0.6, now + 0.22);
+      bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.92);
       bOsc.connect(bGain);
       bGain.connect(ctx.destination);
-      bOsc.start(now + 0.25);
-      bOsc.stop(now + 0.86);
+      bOsc.start(now + 0.22);
+      bOsc.stop(now + 0.95);
     },
 
-    // 8. Countdown warning tick (for ≤ 5 seconds)
+    // 12. Tianhu / 四飞天胡 - Royal ceremonial flourish
+    playTianhu: function() {
+      if (isMuted) return;
+      this.playZimo();
+      var self = this;
+      setTimeout(function() { self.playCoinSound(); }, 480);
+      setTimeout(function() { self.playCrownSound(); }, 760);
+    },
+
+    // 13. Warm wooden block tick for urgent countdown (温润木鱼倒计时敲击声)
     playTick: function() {
       if (isMuted) return;
       var ctx = getAudioContext();
@@ -526,30 +618,30 @@
       var now = ctx.currentTime;
 
       var osc = ctx.createOscillator();
-      var gain = ctx.createGain();
-      osc.type = 'square';
-      osc.frequency.setValueAtTime(880, now);
-      gain.gain.setValueAtTime(0.12, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
+      var g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(920, now);
+      osc.frequency.exponentialRampToValueAtTime(540, now + 0.045);
+      g.gain.setValueAtTime(0.22, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+      osc.connect(g);
+      g.connect(ctx.destination);
       osc.start(now);
-      osc.stop(now + 0.045);
+      osc.stop(now + 0.06);
     },
 
-    // 9. Standard UI button click
+    // 14. Tactile lacquered button click
     playButton: function() {
       if (isMuted) return;
       var ctx = getAudioContext();
       if (!ctx) return;
       var now = ctx.currentTime;
-
       var osc = ctx.createOscillator();
       var gain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(700, now);
-      osc.frequency.exponentialRampToValueAtTime(350, now + 0.035);
-      gain.gain.setValueAtTime(0.18, now);
+      osc.frequency.setValueAtTime(840, now);
+      osc.frequency.exponentialRampToValueAtTime(420, now + 0.032);
+      gain.gain.setValueAtTime(0.16, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -557,7 +649,7 @@
       osc.stop(now + 0.04);
     },
 
-    // 10. Voice Speech Synthesis (真人语音报牌、碰杠胡、快捷短句，赋予生动起伏语调与个性)
+    /* ================= Expressive Mandarin Voice Synthesis ================= */
     speak: function(text, seat, customOpts) {
       if (isMuted || isVoiceMuted) return;
       if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -566,7 +658,6 @@
       try {
         if (!chineseVoice) updateChineseVoice();
 
-        // Cancel previous utterance if specified to ensure prompt timing
         if (!customOpts || customOpts.cancelPrevious !== false) {
           window.speechSynthesis.cancel();
         }
@@ -575,12 +666,12 @@
         u.lang = (chineseVoice && chineseVoice.lang) ? chineseVoice.lang : 'zh-CN';
         if (chineseVoice) u.voice = chineseVoice;
 
-        // Natural, pleasant pitch and pacing per seat (avoiding extreme pitch-shift formant distortion)
+        // Distinct natural seat timbres without robotic distortion
         var SEAT_VOICES = [
-          { pitch: 1.04, rate: 1.12 }, // Seat 0 (自己: 自然清亮、吐字清晰)
-          { pitch: 0.95, rate: 1.08 }, // Seat 1 (雀神阿强: 沉稳豪爽)
-          { pitch: 1.10, rate: 1.10 }, // Seat 2 (千王小美: 柔和轻快)
-          { pitch: 0.92, rate: 1.05 }  // Seat 3 (稳健老王: 醇厚从容)
+          { pitch: 1.03, rate: 1.10 }, // Seat 0 (自己: 清亮自然)
+          { pitch: 0.94, rate: 1.06 }, // Seat 1 (雀神阿强: 沉稳豪爽)
+          { pitch: 1.11, rate: 1.09 }, // Seat 2 (千王小美: 清甜灵动)
+          { pitch: 0.90, rate: 1.03 }  // Seat 3 (稳健老王: 醇厚从容)
         ];
 
         var sIdx = (seat !== undefined && seat !== null ? seat : 0) % 4;
@@ -596,36 +687,30 @@
       }
     },
 
-    // 语音报牌（有调有感情的麻将桌报牌声调）
     speakTile: function(tile, seat) {
       var TILE_SPOKEN_NAMES = [
-        // 0-8: 万子
         '一万', '二万', '三万', '四万', '五万', '六万', '七万', '八万', '九万',
-        // 9-17: 条子 (用户明确要求：打二条 就会说2条/二条)
         '一条', '二条', '三条', '四条', '五条', '六条', '七条', '八条', '九条',
-        // 18-26: 筒子
         '一筒', '二筒', '三筒', '四筒', '五筒', '六筒', '七筒', '八筒', '九筒',
-        // 27-33: 字牌
         '东风', '南风', '西风', '北风', '红中', '发财', '白板',
-        // 34: 飞牌 (百搭牌)
         '飞牌',
-        // 35-42: 花牌
         '春', '夏', '秋', '冬', '梅', '兰', '竹', '菊'
       ];
       if (tile >= 0 && tile < TILE_SPOKEN_NAMES.length) {
         var sIdx = (seat !== undefined && seat !== null ? seat : 0) % 4;
-        this.speak(TILE_SPOKEN_NAMES[tile], sIdx, { rate: 1.15 });
+        this.speak(TILE_SPOKEN_NAMES[tile], sIdx, { rate: 1.14 });
       }
     },
 
-    // 动作报语音（碰！杠！吃！胡牌！自摸！花杠！—— 生动有调的语音与语调）
     speakAction: function(action, seat) {
       var sIdx = (seat !== undefined && seat !== null ? seat : 0) % 4;
-      var actKey = (action || '').toLowerCase().replace('！', '').trim();
+      var actKey = (action || '').toLowerCase().replace(/[！!]/g, '').trim();
       if (actKey === 'pon' || actKey === '碰') actKey = 'peng';
-      if (actKey === 'kong' || actKey === '明杠' || actKey === '暗杠') actKey = 'gang';
-      if (actKey === 'hu' || actKey === '胡') actKey = 'hu';
+      if (actKey === 'kong' || actKey === '明杠' || actKey === '暗杠' || actKey === '补杠') actKey = 'gang';
+      if (actKey === 'hu' || actKey === '胡' || actKey === '胡牌') actKey = 'hu';
       if (actKey === 'tsumo' || actKey === '自摸') actKey = 'zimo';
+      if (actKey === 'tianhu' || actKey === '天胡') actKey = 'tianhu';
+      if (actKey === '花杠' || actKey === '天花杠') actKey = 'flower';
 
       var map = {
         'peng': '碰！',
@@ -633,38 +718,31 @@
         'chi': '吃！',
         'hu': '胡牌！',
         'zimo': '自摸！',
+        'tianhu': '天胡！',
         'flower': '花杠！'
       };
       var text = map[actKey] || (action + '！');
-      this.speak(text, sIdx, { volume: 1.0 });
+      this.speak(text, sIdx, { volume: 1.0, rate: 1.06 });
     },
 
-    // 快捷短句语音播报（自然柔和真人语调 + 悦耳气泡和弦伴音，过滤波浪号等特殊字符）
+    speakPattern: function(patternText, seat) {
+      if (!patternText) return;
+      var sIdx = (seat !== undefined && seat !== null ? seat : 0) % 4;
+      this.speak(patternText, sIdx, { volume: 1.0, rate: 1.02 });
+    },
+
     speakPhrase: function(phrase, seat) {
       if (!phrase) return;
-      // 播放轻柔悦耳的双音木琴/古筝气泡前奏，让短句听感更温润饱满
       if (!isMuted) {
         try {
           var ctx = getAudioContext();
           if (ctx) {
             var now = ctx.currentTime;
-            [523.25, 659.25].forEach(function(freq, idx) {
-              var osc = ctx.createOscillator();
-              var gain = ctx.createGain();
-              osc.type = 'sine';
-              osc.frequency.setValueAtTime(freq, now + idx * 0.055);
-              gain.gain.setValueAtTime(0.001, now + idx * 0.055);
-              gain.gain.linearRampToValueAtTime(0.08, now + idx * 0.055 + 0.015);
-              gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.055 + 0.24);
-              osc.connect(gain);
-              gain.connect(ctx.destination);
-              osc.start(now + idx * 0.055);
-              osc.stop(now + idx * 0.055 + 0.25);
-            });
+            playGuzhengPluck(ctx, 523.25, ctx.destination, now, 0.10, 0.25);
+            playGuzhengPluck(ctx, 659.25, ctx.destination, now + 0.055, 0.10, 0.28);
           }
         } catch (e) {}
       }
-      // 过滤表情符号及特殊波浪号（防止TTS读出“波浪号”）
       var cleanText = phrase
         .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, '')
         .replace(/[\u2600-\u27BF]/g, '')
@@ -673,34 +751,34 @@
       if (cleanText) {
         var sIdx = (seat !== undefined && seat !== null ? seat : 0) % 4;
         var PHRASE_VOICES = [
-          { pitch: 1.01, rate: 1.02 }, // 自己: 最自然柔和的原声语调，无电音失真
-          { pitch: 0.96, rate: 1.00 }, // 阿强: 自然稳重
-          { pitch: 1.05, rate: 1.03 }, // 小美: 自然清甜
-          { pitch: 0.94, rate: 0.98 }  // 老王: 自然醇厚
+          { pitch: 1.01, rate: 1.02 },
+          { pitch: 0.96, rate: 1.00 },
+          { pitch: 1.06, rate: 1.03 },
+          { pitch: 0.93, rate: 0.98 }
         ];
         var pCfg = PHRASE_VOICES[sIdx];
-        this.speak(cleanText, sIdx, { pitch: pCfg.pitch, rate: pCfg.rate, volume: 0.95, cancelPrevious: true });
+        this.speak(cleanText, sIdx, { pitch: pCfg.pitch, rate: pCfg.rate, volume: 0.96, cancelPrevious: true });
       }
     },
 
-    // 11. 互动表情音效合成器 (Web Audio API)
+    /* ================= Interactive Emoji SFX ================= */
     playCoinSound: function() {
       if (isMuted) return;
       var ctx = getAudioContext();
       if (!ctx) return;
       var now = ctx.currentTime;
-      [1760, 2637, 3520].forEach(function(freq, i) {
-        var t = now + i * 0.05;
+      [1760, 2637, 3520, 2960].forEach(function(freq, i) {
+        var t = now + i * 0.048;
         var osc = ctx.createOscillator();
         var gain = ctx.createGain();
         osc.type = 'sine';
         osc.frequency.setValueAtTime(freq, t);
-        gain.gain.setValueAtTime(0.25, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+        gain.gain.setValueAtTime(0.24, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start(t);
-        osc.stop(t + 0.19);
+        osc.stop(t + 0.21);
       });
     },
 
@@ -714,7 +792,7 @@
       osc.type = 'sawtooth';
       osc.frequency.setValueAtTime(140, now);
       osc.frequency.exponentialRampToValueAtTime(28, now + 0.45);
-      gain.gain.setValueAtTime(0.6, now);
+      gain.gain.setValueAtTime(0.55, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -727,21 +805,20 @@
       var ctx = getAudioContext();
       if (!ctx) return;
       var now = ctx.currentTime;
-      var osc = ctx.createOscillator();
+      var src = ctx.createBufferSource();
+      src.buffer = getNoiseBuffer(ctx);
+      var bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(900, now);
+      bp.frequency.exponentialRampToValueAtTime(280, now + 0.35);
       var gain = ctx.createGain();
-      var filter = ctx.createBiquadFilter();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(600, now);
-      osc.frequency.exponentialRampToValueAtTime(150, now + 0.3);
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(800, now);
       gain.gain.setValueAtTime(0.35, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-      osc.connect(filter);
-      filter.connect(gain);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+      src.connect(bp);
+      bp.connect(gain);
       gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.31);
+      src.start(now);
+      src.stop(now + 0.38);
     },
 
     playTeaSound: function() {
@@ -751,16 +828,7 @@
       var now = ctx.currentTime;
       [880, 1320].forEach(function(freq, i) {
         var t = now + i * 0.08;
-        var osc = ctx.createOscillator();
-        var gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, t);
-        gain.gain.setValueAtTime(0.2, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(t);
-        osc.stop(t + 0.23);
+        playGuzhengPluck(ctx, freq, ctx.destination, t, 0.2, 0.28);
       });
     },
 
@@ -790,17 +858,7 @@
       if (!ctx) return;
       var now = ctx.currentTime;
       [783.99, 1046.50].forEach(function(freq, i) {
-        var t = now + i * 0.09;
-        var osc = ctx.createOscillator();
-        var gain = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, t);
-        gain.gain.setValueAtTime(0.3, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(t);
-        osc.stop(t + 0.26);
+        playGuzhengPluck(ctx, freq, ctx.destination, now + i * 0.09, 0.28, 0.32);
       });
     },
 
@@ -810,17 +868,7 @@
       if (!ctx) return;
       var now = ctx.currentTime;
       [523.25, 659.25, 783.99, 1046.50].forEach(function(freq, i) {
-        var t = now + i * 0.08;
-        var osc = ctx.createOscillator();
-        var gain = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, t);
-        gain.gain.setValueAtTime(0.35, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(t);
-        osc.stop(t + 0.36);
+        playGuzhengPluck(ctx, freq, ctx.destination, now + i * 0.075, 0.32, 0.48);
       });
     },
 

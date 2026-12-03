@@ -2,17 +2,20 @@
  * Mahjong PWA Service Worker
  * Enables offline caching and fast instant startup.
  */
-var CACHE_NAME = 'mahjong-v2-5-5';
+var CACHE_NAME = 'mahjong-v3-0-0';
 var ASSETS = [
   './',
   './index.html',
-  './style.css?v=2.5.5',
-  './audio.js?v=2.5.5',
-  './engine.js?v=2.5.5',
-  './network.js?v=2.5.5',
-  './qr.js?v=2.5.5',
-  './app.js?v=2.5.5',
+  './style.css?v=3.0.0',
+  './audio.js?v=3.0.0',
+  './engine.js?v=3.0.0',
+  './network.js?v=3.0.0',
+  './qr.js?v=3.0.0',
+  './app.js?v=3.0.0',
   './icon.svg',
+  './icon-192.png',
+  './icon-512.png',
+  './apple-touch-icon.png',
   './manifest.webmanifest'
 ];
 

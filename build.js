@@ -19,6 +19,9 @@ const filesToCopy = [
   'qr.js',
   'app.js',
   'icon.svg',
+  'icon-192.png',
+  'icon-512.png',
+  'apple-touch-icon.png',
   'manifest.webmanifest',
   'sw.js'
 ];

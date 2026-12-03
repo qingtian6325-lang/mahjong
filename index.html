@@ -3,51 +3,66 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="description" content="麻将大师·豪华翡翠雀台：跨平台立体国风四人麻将，支持飞牌万能吃碰胡、开局四飞天胡、十三幺、八花杠、智能听牌与好友联机对战。" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="打麻将" />
-  <meta name="theme-color" content="#072a19" />
+  <meta name="theme-color" content="#072617" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-  <title>麻将大师 · 豪华翡翠雀台</title>
-  <link rel="stylesheet" href="./style.css?v=2.5.5" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <title>麻将大师 · 豪华翡翠雀馆</title>
+  <link rel="stylesheet" href="./style.css?v=3.0.0" />
 </head>
 <body>
-  <!-- Mobile Orientation (Auto-rotated via CSS; Guard disabled for seamless play) -->
+  <!-- Mobile Orientation Guard (disabled: seamless auto-rotation handles portrait) -->
   <div id="orientationGuard" style="display:none !important;">
     <div class="rotate-phone-icon"></div>
     <div class="rotate-title">麻将大师 · 全屏雀台</div>
-    <div class="rotate-desc">牌桌已自动自适应横向视野，直屏横屏均可畅玩！</div>
+    <div class="rotate-desc">牌桌已自动适配横向视野，直屏横屏均可畅玩！</div>
   </div>
 
   <div id="app">
-    <!-- Top Global Header -->
+    <!-- Top Compact Game HUD -->
     <header class="top-toolbar">
-      <div class="toolbar-brand">
-        <span class="logo-icon">🀄</span>
-        <span>麻将大师 · 豪华翡翠台</span>
+      <div class="hud-left">
+        <button class="hud-pill hud-home-btn" id="btnChooseMode" title="返回大厅/切换模式">
+          <span class="hud-brand-seal">雀</span>
+          <span class="hud-brand-name">麻将大师</span>
+        </button>
+        <div class="hud-round-pill" id="hudRoundBadge">第 1 局 · 单人</div>
+        <button class="hud-pill hud-leave-btn" id="btnLeaveRoom" style="display:none;" title="离开联机房间">离开</button>
       </div>
+
       <div class="toolbar-actions">
-        <button class="tb-btn active" id="btnChooseMode" title="选择游戏模式">🏠 模式</button>
+        <button class="tb-btn hud-btn-lobby" id="btnLobby" title="好友联机大厅">联机</button>
+        <button class="tb-btn" id="btnHistory" title="对局战绩与记分板">战绩</button>
+        <button class="tb-btn" id="btnRules" title="玩法与飞牌规则">规则</button>
         <button class="tb-btn" id="btnRotateToggle" title="切换屏幕旋转方向">🔄 旋转</button>
-        <button class="tb-btn" id="btnLobby">🌐 联机对战</button>
-        <button class="tb-btn" id="btnHistory">📊 战绩</button>
-        <button class="tb-btn" id="btnRules">📜 规则</button>
-        <button class="tb-btn" id="btnSettings">⚙️ 设置</button>
-        <button class="tb-btn" id="btnSoundToggle">🔊 音效</button>
-        <button class="tb-btn" id="btnBgmToggle">🎵 音乐</button>
-        <button class="tb-btn" id="btnStartNew">🔄 新局</button>
-        <button class="tb-btn" id="btnLeaveRoom" style="display:none;background:rgba(231,76,60,0.2);border-color:#e74c3c;color:#ff9999;">🚪 离开房间</button>
+        <button class="tb-btn" id="btnSoundToggle" title="切换音效">🔊 音效</button>
+        <button class="tb-btn" id="btnBgmToggle" title="切换背景音乐">🎵 音乐</button>
+        <button class="tb-btn" id="btnSettings" title="牌桌风格与语音设置">⚙️ 设置</button>
+        <button class="tb-btn hud-btn-new" id="btnStartNew" title="重新开始新局">↻ 新局</button>
       </div>
     </header>
 
-    <!-- Main Table Arena -->
+    <!-- Main Luxury 3D Mahjong Arena -->
     <main class="table-arena">
       <div class="table-surface">
+        <!-- Decorative Brass Corner Filigree -->
+        <span class="table-corner tl" aria-hidden="true"></span>
+        <span class="table-corner tr" aria-hidden="true"></span>
+        <span class="table-corner bl" aria-hidden="true"></span>
+        <span class="table-corner br" aria-hidden="true"></span>
+
+        <!-- Subtle Felt Center Emblem Watermark -->
+        <div class="table-watermark" aria-hidden="true">雀台</div>
+
         <!-- 1. Top Opponent (对家) -->
         <div class="seat-container-top">
           <div class="seat-badge" id="seatBadge_top">
@@ -60,9 +75,11 @@
               <div class="seat-score"><span class="score-coin"></span><span id="seatScore_top">0</span></div>
             </div>
           </div>
-          <div class="opp-flowers" id="oppFlowers_top"></div>
-          <div class="opp-melds" id="oppMelds_top"></div>
-          <div class="opp-hand-backs" id="oppHand_top"></div>
+          <div class="opp-hand-area top-hand-area">
+            <div class="opp-hand-backs" id="oppHand_top"></div>
+            <div class="opp-melds" id="oppMelds_top"></div>
+            <div class="opp-flowers" id="oppFlowers_top"></div>
+          </div>
         </div>
 
         <!-- 2. Left Opponent (上家) -->
@@ -82,7 +99,7 @@
           <div class="opp-hand-backs vertical" id="oppHand_left"></div>
         </div>
 
-        <!-- 3. Center Compass & Discard Pools -->
+        <!-- 3. Center Electronic Compass Console & Discard Pools -->
         <div class="center-compass-wrap">
           <div class="center-pool-area">
             <!-- Top Player Discards -->
@@ -92,24 +109,29 @@
               <!-- Left Player Discards -->
               <div class="discard-pool discard-pool-left" id="discardPool_left"></div>
 
-              <!-- 3D Center Compass Disc with 15s Countdown -->
-              <div class="compass-disc">
-                <svg class="timer-ring-svg" viewBox="0 0 110 110">
-                  <circle class="timer-ring-bg" cx="55" cy="55" r="50"></circle>
-                  <circle class="timer-ring-progress" id="timerProgressRing" cx="55" cy="55" r="50"
-                          stroke-dasharray="314" stroke-dashoffset="0"></circle>
-                </svg>
+              <!-- 3D Electronic Mahjong Center Console (Zero Overlap Layout) -->
+              <div class="compass-disc" id="compassConsole">
+                <div class="compass-turn-beam" id="compassTurnBeam"></div>
 
-                <div class="compass-center-content">
-                  <div class="timer-number" id="timerNumber">🀄</div>
-                  <div class="wall-count-badge" id="wallCountBadge">等待开局</div>
-                </div>
-
-                <!-- Four Winds around the disc -->
+                <!-- 4 Directional Wind Indicators neatly seated on outer bezel -->
                 <span class="wind-marker top" id="windMarker2">西</span>
                 <span class="wind-marker right" id="windMarker1">南</span>
                 <span class="wind-marker bottom" id="windMarker0">东</span>
                 <span class="wind-marker left" id="windMarker3">北</span>
+
+                <!-- Recessed Inner LED Screen -->
+                <div class="compass-inner-dial">
+                  <svg class="timer-ring-svg" viewBox="0 0 110 110">
+                    <circle class="timer-ring-bg" cx="55" cy="55" r="49"></circle>
+                    <circle class="timer-ring-progress" id="timerProgressRing" cx="55" cy="55" r="49"
+                            stroke-dasharray="308" stroke-dashoffset="0"></circle>
+                  </svg>
+                  <div class="compass-center-content">
+                    <div class="compass-round-label" id="compassRoundLabel">第1局</div>
+                    <div class="timer-number" id="timerNumber">60</div>
+                    <div class="wall-count-badge" id="wallCountBadge">余 92 张</div>
+                  </div>
+                </div>
               </div>
 
               <!-- Right Player Discards -->
@@ -140,7 +162,7 @@
 
         <!-- 5. Bottom (Human Player) Area -->
         <div class="seat-container-bottom">
-          <!-- Human Info & Exposed Melds Row -->
+          <!-- Human Info, Exposed Melds & Flowers Row -->
           <div class="human-top-row">
             <div class="seat-badge" id="seatBadge_human" title="点击自定义雀神大名">
               <div class="seat-avatar av-0" id="avatar_human">
@@ -150,7 +172,7 @@
               <div class="seat-meta">
                 <div class="seat-name" id="seatName_human">
                   <span id="seatNameText_human">你自己</span>
-                  <span class="seat-edit-icon" title="点击修改大名">✏️</span>
+                  <span class="seat-edit-icon" title="点击修改大名">✎</span>
                 </div>
                 <div class="seat-score"><span class="score-coin"></span><span id="seatScore_human">0</span></div>
               </div>
@@ -159,26 +181,33 @@
             <div class="human-flowers-area" id="humanFlowersArea"></div>
           </div>
 
-          <!-- Turn Prompt Banner (出牌引导提示) -->
+          <!-- Turn Prompt Banner -->
           <div class="turn-prompt-banner" id="turnPromptBanner" style="display:none;"></div>
 
           <!-- Ting Assistant Tooltip -->
           <div class="ting-hint-card" id="tingHintCard" style="display:none;"></div>
 
-          <!-- Dynamic Action Bar (吃 / 碰 / 杠 / 胡 / 过) -->
+          <!-- Dynamic Action Bar (胡 / 杠 / 碰 / 吃 / 过) -->
           <div class="action-bar-container" id="actionBar"></div>
 
           <!-- Human Hand Tiles -->
           <div class="human-hand-row" id="humanHandRow"></div>
         </div>
+
+        <!-- Full-Table Particle & Celebration Canvas -->
+        <canvas id="vfxCanvas" class="vfx-canvas" aria-hidden="true"></canvas>
       </div>
     </main>
 
-    <!-- Floating Cinematic Banner for 吃 / 碰 / 杠 / 胡 / 自摸 -->
-    <div class="vfx-banner" id="vfxBanner">胡牌！</div>
+    <!-- Floating Cinematic Ink-Gold Callout Banner (吃 / 碰 / 杠 / 胡 / 自摸 / 四飞天胡) -->
+    <div class="vfx-overlay-wrap" id="vfxWrap" aria-hidden="true">
+      <div class="vfx-shockwave" id="vfxShockwave"></div>
+      <div class="vfx-banner" id="vfxBanner">胡牌！</div>
+      <div class="vfx-sub-banner" id="vfxSubBanner"></div>
+    </div>
 
     <!-- Quick Chat & Interactive Emojis -->
-    <button class="chat-pill-btn" id="chatPillBtn" title="快捷聊天">💬</button>
+    <button class="chat-pill-btn" id="chatPillBtn" title="快捷语音与表情">💬</button>
     <div class="chat-popup" id="chatPopup">
       <div class="chat-tabs">
         <div class="chat-tab active" id="tabChatPhrases">常用语</div>
@@ -204,16 +233,16 @@
       </div>
     </div>
 
-    <!-- Global Toast Message -->
+    <!-- Global Toast Message (Positioned safely so it NEVER overlaps Top Opponent!) -->
     <div class="toast-msg" id="toastMsg"></div>
 
     <!-- Floating Reconnect Banner Pill -->
     <div class="reconnect-pill" id="reconnectPill" style="display:none;">
-      <span class="reconnect-pill-text" id="reconnectPillText">⚠️ 网络连接异常，正在重连...</span>
+      <span class="reconnect-pill-text" id="reconnectPillText">网络连接异常，正在重连...</span>
       <button class="reconnect-pill-btn" id="btnManualReconnect">重连</button>
     </div>
 
-    <!-- Choice Confirm Modal: 当能胡时玩家点击碰/吃，提供明确确认选择，绝不丢失胡牌！ -->
+    <!-- Choice Confirm Modal (Hu vs Peng/Chi/Gang/Pass safety prompt) -->
     <div class="choice-confirm-modal" id="choiceConfirmModal" style="display:none;">
       <div class="choice-confirm-card">
         <div class="choice-confirm-title" id="choiceConfirmTitle">⚡ 雀仙提示：您当前可以直接【胡牌】胜出！</div>
@@ -226,45 +255,50 @@
       </div>
     </div>
 
-    <!-- Modal: Reconnect & Resume Active Match (断线重连恢复对局) -->
+    <!-- Modal: Reconnect & Resume Active Match -->
     <div class="modal-overlay" id="modalReconnect">
       <div class="modal-card" style="max-width:440px;">
         <div class="modal-title">⚡ 发现未完成的对局</div>
         <div class="modal-sub">系统检测到您之前有一场正在进行的多人联机对战，可直接重连继续！</div>
 
-        <div style="background:rgba(0,0,0,0.35);padding:14px 16px;border-radius:14px;border:1px solid rgba(212,175,55,0.35);display:flex;flex-direction:column;gap:8px;font-size:13px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span style="color:var(--text-muted);">房间号：</span>
-            <span id="reconnectRoomCode" style="font-size:20px;font-weight:900;color:var(--gold-light);letter-spacing:3px;">----</span>
+        <div class="info-box">
+          <div class="info-row">
+            <span class="info-label">房间号</span>
+            <span id="reconnectRoomCode" class="info-room-code">----</span>
           </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span style="color:var(--text-muted);">你的身份：</span>
+          <div class="info-row">
+            <span class="info-label">你的身份</span>
             <span id="reconnectRoleBadge" style="font-weight:bold;color:#2ecc71;">房主</span>
           </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span style="color:var(--text-muted);">对局进度：</span>
+          <div class="info-row">
+            <span class="info-label">对局进度</span>
             <span id="reconnectProgressInfo" style="color:#fff;">第 1 局进行中</span>
           </div>
         </div>
 
         <div style="display:flex;gap:10px;margin-top:6px;">
           <button class="primary-btn green" id="btnConfirmReconnect" style="flex:1.2;">⚡ 立即重连恢复</button>
-          <button class="primary-btn orange" id="btnCancelReconnect" style="flex:0.8;background:rgba(231,76,60,0.2);border-color:#e74c3c;color:#ff9999;">🚪 放弃对局</button>
+          <button class="primary-btn danger" id="btnCancelReconnect" style="flex:0.8;">放弃对局</button>
         </div>
       </div>
     </div>
 
-    <!-- Modal: Welcome & Mode Selection (进入游戏模式选择) -->
+    <!-- Modal: Game Title Lobby & Mode Selection -->
     <div class="modal-overlay" id="modalModeSelect">
       <div class="modal-card mode-select-card">
         <div class="mode-select-header">
-          <div class="mode-logo-emblem">🀄</div>
-          <div class="modal-title">麻将大师 · 豪华翡翠雀台</div>
-          <div class="modal-sub">特色「飛」万能牌 · 8张花牌杠结算 · 智能听牌分析 · 纯正国风音画</div>
+          <!-- Custom Sculpted 3D Tile Crest SVG -->
+          <div class="mode-tile-crest" aria-hidden="true">
+            <div class="crest-tile left"><span>發</span></div>
+            <div class="crest-tile center"><span>飛</span><small>万能</small></div>
+            <div class="crest-tile right"><span>中</span></div>
+          </div>
+          <h1 class="modal-title hero-game-title">麻将大师 · 豪华翡翠雀馆</h1>
+          <div class="modal-sub">飞牌万能吃碰胡 · 开局四飞天胡 · 十三幺七对 · 实景骨瓷音效</div>
         </div>
 
         <div class="mode-nickname-bar">
-          <span class="mode-nickname-label">雀神大名：</span>
+          <span class="mode-nickname-label">雀神大名</span>
           <div class="mode-nickname-input-wrap">
             <input id="inputWelcomeName" maxlength="8" placeholder="自定义大名（留空则系统随机）" />
             <button class="mode-dice-btn" id="btnRandomName" type="button" title="随机生成昵称">🎲 随机</button>
@@ -274,33 +308,35 @@
         <div class="mode-choice-grid">
           <!-- 1. Single Player Card -->
           <div class="mode-card" id="cardModeSingle">
-            <div class="mode-card-badge single">🤖 离线秒开 · 智能AI</div>
-            <div class="mode-card-icon">🀄</div>
-            <div class="mode-card-title">单人练习模式</div>
-            <div class="mode-card-desc">与 3 位智能雀神 AI 快速过招，内置听牌分析与摸牌提示，随时开局、无惧网络！</div>
+            <div class="mode-card-head">
+              <div class="mode-card-badge single">离线畅玩 · 雀神AI</div>
+              <div class="mode-card-title">单人练习</div>
+            </div>
+            <div class="mode-card-desc">与 3 位高智商雀神 AI 过招，实时金色听牌辅助、飞牌百搭吃碰胡，断网秒开局！</div>
             <div class="mode-card-perks">
-              <span class="mode-perk-pill">✨ 3位高智商AI陪练</span>
-              <span class="mode-perk-pill">✨ 实时金色「听」牌辅助</span>
-              <span class="mode-perk-pill">✨ 飞牌万能与花杠即时算分</span>
+              <span class="mode-perk-pill">✦ 飞牌万能吃/碰/胡 &amp; 四飞天胡</span>
+              <span class="mode-perk-pill">✦ 实时听牌提示与余张统计</span>
+              <span class="mode-perk-pill">✦ 八花补花与花杠即时算分</span>
             </div>
             <button class="primary-btn mode-action-btn green" id="btnStartSingle">
-              🎮 开始单人练习
+              开始单人对局
             </button>
           </div>
 
           <!-- 2. Multiplayer Card -->
           <div class="mode-card" id="cardModeMulti">
-            <div class="mode-card-badge multi">🌐 好友同台 · 扫码开房</div>
-            <div class="mode-card-icon">👥</div>
-            <div class="mode-card-title">好友多人联机</div>
-            <div class="mode-card-desc">邀请好友面对面扫码或输入 4 位房号同台竞技，全员就绪公平开赛，支持局内表情短语！</div>
+            <div class="mode-card-head">
+              <div class="mode-card-badge multi">好友同台 · 扫码开房</div>
+              <div class="mode-card-title">好友联机</div>
+            </div>
+            <div class="mode-card-desc">创建 4 位房号或面对面扫码入座，全员准备就绪公平开赛，支持实时语音与表情！</div>
             <div class="mode-card-perks">
-              <span class="mode-perk-pill">✨ 4位极简房号 & 二维码</span>
-              <span class="mode-perk-pill">✨ 全员入座就绪公平开赛</span>
-              <span class="mode-perk-pill">✨ 局内快捷短语 & 互动表情</span>
+              <span class="mode-perk-pill">✦ 4位极简房号 &amp; 扫码直达</span>
+              <span class="mode-perk-pill">✦ 断线重连保护 &amp; 空位AI补齐</span>
+              <span class="mode-perk-pill">✦ 全桌实时语音与牌桌音效同步</span>
             </div>
             <button class="primary-btn mode-action-btn orange" id="btnStartMulti">
-              🌐 进入联机大厅
+              进入联机大厅
             </button>
           </div>
         </div>
@@ -311,7 +347,7 @@
             <button class="mode-mini-btn" id="btnModeQuickSfx">🔊 音效: 开</button>
             <button class="mode-mini-btn" id="btnModeQuickRules">📜 规则说明</button>
           </div>
-          <div class="mode-version-tip">v2.5.2 · 跨平台 iOS / Android / Web</div>
+          <div class="mode-version-tip">v3.0.0 · iOS / Android / Web</div>
         </div>
       </div>
     </div>
@@ -321,13 +357,12 @@
       <div class="modal-card">
         <button class="close-btn" id="closeLobbyBtn">✕</button>
         <div class="modal-title">🌐 联机对战大厅</div>
-        <div class="modal-sub">支持手机端、平板、电脑多端同台联机，输入房间号即可进入</div>
+        <div class="modal-sub">支持手机端、平板、电脑多端同台联机，输入房号或扫码即可入座</div>
 
         <div style="display:flex;flex-direction:column;gap:8px;">
           <label style="font-size:13px;color:var(--text-muted);">你的大名 / 昵称
             <div style="display:flex;gap:8px;margin-top:4px;">
-              <input id="inputMyName" maxlength="8" placeholder="自定义昵称（留空则系统随机）"
-                     style="flex:1;padding:8px 12px;border-radius:8px;background:rgba(0,0,0,0.3);border:1px solid rgba(212,175,55,0.4);color:#fff;" />
+              <input id="inputMyName" maxlength="8" placeholder="自定义昵称（留空则系统随机）" class="gold-input" />
               <button class="mode-dice-btn" id="btnLobbyRandomName" type="button" title="随机生成昵称" style="padding:6px 12px;">🎲 随机</button>
             </div>
           </label>
@@ -335,12 +370,11 @@
 
         <div id="lobbyCreateJoinArea" style="display:flex;flex-direction:column;gap:12px;">
           <div style="display:flex;gap:10px;">
-            <button class="primary-btn" id="btnCreateRoom" style="flex:1;">➕ 创建新房间</button>
+            <button class="primary-btn green" id="btnCreateRoom" style="flex:1;">➕ 创建新房间</button>
           </div>
 
           <div style="display:flex;gap:8px;align-items:center;">
-            <input id="inputJoinCode" maxlength="4" placeholder="输入4位房号 如 7K2P"
-                   style="flex:1;padding:10px 12px;border-radius:10px;background:rgba(0,0,0,0.3);border:1px solid rgba(212,175,55,0.4);color:#fff;text-transform:uppercase;font-weight:bold;letter-spacing:2px;text-align:center;" />
+            <input id="inputJoinCode" maxlength="4" placeholder="输入4位房号 如 7K2P" class="gold-input room-code-input" />
             <button class="primary-btn orange" id="btnJoinRoom">加入</button>
           </div>
         </div>
@@ -350,12 +384,10 @@
           <div class="lobby-room-code-badge" id="lobbyRoomCode">----</div>
 
           <div style="display:flex;gap:8px;margin:10px 0;">
-            <input id="lobbyShareLink" readonly
-                   style="flex:1;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,0.4);border:1px solid rgba(255,255,255,0.15);color:var(--text-muted);font-size:12px;" />
+            <input id="lobbyShareLink" readonly class="gold-input" style="font-size:12px;color:var(--text-muted);" />
             <button class="primary-btn orange" id="btnCopyLink" style="padding:6px 14px;font-size:13px;">复制链接</button>
           </div>
 
-          <!-- In-Browser QR Code for Phone Camera Scanning -->
           <div style="display:flex;flex-direction:column;align-items:center;margin:8px 0;">
             <canvas id="lobbyQRCodeCanvas" style="border-radius:10px;box-shadow:0 4px 12px rgba(0,0,0,0.5);"></canvas>
             <span style="font-size:12px;color:var(--text-muted);margin-top:6px;">好友用微信或手机相机扫码即可直接加入</span>
@@ -363,84 +395,77 @@
 
           <div class="lobby-seats-grid" id="lobbySeatsGrid"></div>
 
-          <!-- Lobby Action Controls -->
           <div class="lobby-actions-bar" style="margin-top:12px;display:flex;flex-direction:column;gap:8px;">
-            <!-- Host Start Button -->
-            <button class="primary-btn" id="btnStartOnlineGame" style="display:none;width:100%;">
+            <button class="primary-btn green" id="btnStartOnlineGame" style="display:none;width:100%;">
               🚀 开始游戏（全员就绪）
             </button>
-            
-            <!-- Guest Ready Toggle Button -->
             <button class="primary-btn orange" id="btnToggleReady" style="display:none;width:100%;">
               ✋ 点击准备 (Ready)
             </button>
-
-            <!-- Waiting Status Hint -->
             <div id="lobbyStatusHint" style="text-align:center;font-size:12.5px;color:var(--text-muted);min-height:18px;"></div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Modal: Rules & Guidelines -->
+    <!-- Modal: Rules & Guidelines (Updated for v3.0.0 Wild Rules) -->
     <div class="modal-overlay" id="modalRules">
-      <div class="modal-card">
+      <div class="modal-card" style="max-width:540px;">
         <button class="close-btn">✕</button>
-        <div class="modal-title">📜 麻将玩法与算分规则</div>
-        <div class="modal-sub">特色「飞」万能牌 · 8张花牌 · 花杠计分 · 过水机制</div>
+        <div class="modal-title">📜 麻将玩法与飞牌规则</div>
+        <div class="modal-sub">148 张牌 · 「飛」万能百搭 · 四飞天胡 · 十三幺 · 八花杠</div>
 
-        <div style="font-size:13.5px;line-height:1.7;color:#e8ede9;display:flex;flex-direction:column;gap:10px;">
-          <p><b>1. 牌数与飞牌：</b>
-            标准牌共 148 张（万、条、筒各36张，字牌28张，4张金色的<b>「飛」万能牌</b>，8张花牌）。「飛」可以作为任何牌凑成顺子、刻子或将牌。
+        <div class="rules-content">
+          <p><b>1. 牌数与「飛」万能牌：</b>
+            共 148 张（万、条、筒各 36 张，东南西北中发白 28 张，4 张金色<b>「飛」万能牌</b>，8 张花牌）。手上的<b>「飛」禁止打出</b>，防止误打万能牌。
           </p>
-          <p><b>2. 补花与花杠：</b>
-            摸到花牌（春、夏、秋、冬、梅、兰、竹、菊）自动补花从牌墙尾部摸牌。集齐一组（春夏秋冬 或 梅兰竹菊）即算<b>花杠</b>：开局起手集齐（天花杠）每家给 4 分；局中补花集齐每家给 2 分，当下立即结算。
+          <p><b>2. 「飛」万能搭配吃 / 碰 / 胡：</b><br/>
+            · <b>胡牌百搭</b>：「飛」可任意充当顺子（含 8/9+飞 凑 7-8-9）、刻子、将牌、七对子及十三幺中的任意牌。<br/>
+            · <b>吃牌搭飞</b>：可用 <b>1 张实牌 + 1 张「飛」</b>吃上家打出的牌（如 3万+飞 吃 4万，可自由选择飞代 2万 或 5万）。<br/>
+            · <b>碰牌搭飞</b>：可用 <b>1 张实牌 + 1 张「飛」</b>碰任意家打出的同张牌（如 5万+飞 碰 5万）。<br/>
+            · <b>四飞天胡 / 四飞齐聚</b>：开局起手（补花后）集齐 4 张「飛」直接触发<b>四飞天胡</b>！局中摸齐 4 张「飛」亦可直接胡牌胜出！
           </p>
-          <p><b>3. 杠牌即时结算：</b>
-            · 暗杠：其他三家每人给 4 分。<br/>
-            · 明杠、补杠：其他三家每人给 2 分。
+          <p><b>3. 补花与花杠即时结算：</b>
+            摸到春夏秋冬、梅兰竹菊自动补花并从牌尾补摸。集齐一组（春夏秋冬 或 梅兰竹菊）即算花杠：<b>天花杠</b>（起手集齐）每家 4 分；<b>局中花杠</b>每家 2 分，立刻结算。
           </p>
-          <p><b>4. 胡牌计分：</b>
-            · <b>自摸胡：</b>三家每人给赢家 4 分，赢家独得 12 分。<br/>
-            · <b>点炮胡：</b>点炮者付 4 分，另外两家各付 2 分，赢家共得 8 分。
+          <p><b>4. 杠牌规则（4 张实牌）与结算：</b>
+            杠牌需 4 张相同实牌（不可用飞凑杠）。<b>暗杠</b>其他三家各给 4 分（共 +12）；<b>明杠 / 补杠</b>其他三家各给 2 分（共 +6）。
           </p>
-          <p><b>5. 过水机制：</b>
-            别人打出的牌你能胡却选择了「过」，将进入过水状态——在下一次轮到你摸牌之前，不能胡任何对手打出的牌；摸牌出牌后自动解除。自摸不受过水限制。
+          <p><b>5. 胡牌计分与坐庄规则：</b><br/>
+            · <b>自摸胡 / 天胡</b>：三家每人付 4 分，赢家得 12 分。<br/>
+            · <b>点炮胡</b>：点炮者付 4 分，另外两家各付 2 分，赢家共得 8 分。<br/>
+            · <b>谁胡谁坐庄</b>：赢家下局当庄家；流局则庄家连庄。支持清一色、碰碰胡、七对子、十三幺、杠上开花等华丽牌型播报！
           </p>
           <p><b>6. 动作仲裁优先级（胡最大 ＞ 杠 ＞ 碰 ＞ 吃）：</b>
-            对手打出牌后，多名玩家可同时做出响应，裁决严格遵循麻将正统规则：<br/>
-            · <b>胡牌（第一级）</b>：胡最大！无论他人是否要碰、杠或吃，胡牌玩家绝对优先胜出。<br/>
-            · <b>明杠（第二级）</b>：若无人胡牌，杠牌玩家优先于碰牌和吃牌，成功杠下并摸补牌。<br/>
-            · <b>碰牌（第三级）</b>：若无人胡或杠，碰牌玩家优先于下家的吃牌，直接截断吃牌。<br/>
-            · <b>吃牌（第四级）</b>：最低裁决权，仅在下家且其余三家均无人胡、杠、碰时方可吃牌。
+            多人同时响应时严格遵循：胡牌绝对优先 ＞ 明杠 ＞ 碰牌 ＞ 下家吃牌。
           </p>
-          <p><b>7. 吃牌禁打同张规则：</b>
-            吃牌后当前回合必须打出一张手牌，且<b>绝对禁止打出刚刚吃进的那张牌</b>（吃哪张不能立即打哪张）。例如用 3万、5万 吃了 4万，本回合禁止打出 4万，手牌将标记为“🚫禁打”。
-          </p>
-          <p><b>8. 弃牌池吃碰暗化与张数统计：</b>
-            桌面上已被其他玩家吃、碰、杠走的牌将自动暗化（灰色半透明虚框）并标有角标，同时吃碰区实时统计各家吃碰总组数与张数，方便算牌防守。
+          <p><b>7. 吃牌禁打同张 &amp; 过水规则：</b>
+            吃牌后本回合禁止打出刚吃进的同面牌（标记「🚫禁打」）；可胡他人打出的牌却点了「过」将进入过水状态，需等自己摸牌出牌后解除（自摸不受过水限制）。
           </p>
         </div>
-        <button class="primary-btn modal-close-action" style="margin-top:8px;">我明白了</button>
+        <button class="primary-btn green modal-close-action" style="margin-top:8px;">我明白了</button>
       </div>
     </div>
 
-    <!-- Modal: Round Settlement -->
+    <!-- Modal: Round Settlement (Shows Full Melds + Hand + Winning Tile + Pattern Badges) -->
     <div class="modal-overlay" id="modalSettle">
-      <div class="modal-card" style="max-width:540px;">
-        <div class="modal-title" id="settleTitle">🎉 胡牌！</div>
-        <div class="modal-sub" id="settleSub">得分结算</div>
+      <div class="modal-card settle-card">
+        <div class="settle-header-glow">
+          <div class="modal-title" id="settleTitle">🎉 胡牌！</div>
+          <div class="modal-sub" id="settleSub">得分结算</div>
+          <div class="settle-pattern-badges" id="settlePatternBadges"></div>
+        </div>
         <div class="settle-rows-list" id="settleList"></div>
         <div style="display:flex;gap:12px;margin-top:10px;">
           <button class="ghost-btn modal-close-action" style="flex:1;">查看牌桌</button>
-          <button class="primary-btn orange" id="btnSettleNext" style="flex:2;">下一局 ➡️</button>
+          <button class="primary-btn orange" id="btnSettleNext" style="flex:2;">下一局 ➔</button>
         </div>
       </div>
     </div>
 
     <!-- Modal: History / Scoreboard Ledger -->
     <div class="modal-overlay" id="modalHistory">
-      <div class="modal-card" style="max-width:560px;">
+      <div class="modal-card" style="max-width:580px;">
         <button class="close-btn">✕</button>
         <div class="modal-title">📊 记分板 · 战绩明细</div>
         <div class="modal-sub">记录每局胡牌、点炮、暗杠、花杠得分与累计总分</div>
@@ -450,10 +475,10 @@
               <tr id="historyTableHead">
                 <th>对局</th>
                 <th>事件</th>
-                <th>自己</th>
-                <th>下家</th>
-                <th>对家</th>
-                <th>上家</th>
+                <th>玩家1</th>
+                <th>玩家2</th>
+                <th>玩家3</th>
+                <th>玩家4</th>
               </tr>
             </thead>
             <tbody id="historyTableBody">
@@ -461,7 +486,7 @@
             </tbody>
           </table>
         </div>
-        <button class="primary-btn modal-close-action" style="margin-top:8px;">关闭</button>
+        <button class="primary-btn green modal-close-action" style="margin-top:8px;">关闭</button>
       </div>
     </div>
 
@@ -470,25 +495,24 @@
       <div class="modal-card" style="max-width:440px;">
         <button class="close-btn">✕</button>
         <div class="modal-title">⚙️ 游戏设置</div>
-        <div class="modal-sub">个性化牌桌风格与偏好</div>
+        <div class="modal-sub">个性化雀馆主题、音效与语音偏好</div>
 
-        <div style="display:flex;flex-direction:column;gap:14px;margin:10px 0;">
-          <!-- Player Nickname Section -->
+        <div style="display:flex;flex-direction:column;gap:14px;margin:8px 0;">
+          <!-- Player Nickname -->
           <div>
-            <div style="font-size:13px;font-weight:bold;color:var(--gold-light);margin-bottom:8px;">👤 雀神大名（自定义昵称）</div>
+            <div class="settings-section-label">雀神大名（自定义昵称）</div>
             <div style="display:flex;gap:8px;align-items:center;">
-              <input id="inputSettingsName" maxlength="8" placeholder="自定义大名（留空则系统随机）"
-                     style="flex:1;padding:8px 12px;border-radius:8px;background:rgba(0,0,0,0.3);border:1px solid rgba(212,175,55,0.4);color:#fff;font-size:14px;" />
-              <button class="mode-dice-btn" id="btnSettingsRandomName" type="button" title="随机生成昵称" style="padding:7px 12px;">🎲 随机</button>
-              <button class="tb-btn" id="btnSettingsSaveName" style="padding:7px 14px;background:rgba(212,175,55,0.2);border-color:var(--gold);color:#ffd700;">保存</button>
+              <input id="inputSettingsName" maxlength="8" placeholder="自定义大名（留空则系统随机）" class="gold-input" />
+              <button class="mode-dice-btn" id="btnSettingsRandomName" type="button" style="padding:7px 12px;">🎲 随机</button>
+              <button class="tb-btn active" id="btnSettingsSaveName" style="padding:7px 14px;">保存</button>
             </div>
-            <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">未设置时系统自动随机分配；随时可在此修改</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">未设置时系统自动随机分配；随时可点击桌面头像修改</div>
           </div>
 
-          <hr style="border:none;border-top:1px solid rgba(212,175,55,0.2);" />
+          <hr class="gold-divider" />
 
           <div>
-            <div style="font-size:13px;font-weight:bold;color:var(--gold-light);margin-bottom:8px;">牌桌呢绒主题</div>
+            <div class="settings-section-label">牌桌呢绒主题</div>
             <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:8px;">
               <button class="primary-btn theme-choice-btn active" data-theme="emerald" style="padding:10px 6px;font-size:13px;background:linear-gradient(135deg, #167043, #0a3d24);border-color:#2ecc71;">翡翠雀绿</button>
               <button class="primary-btn theme-choice-btn" data-theme="obsidian" style="padding:10px 6px;font-size:13px;background:linear-gradient(135deg, #2c3640, #151a1f);border-color:#7f8c8d;">曜石黑金</button>
@@ -496,53 +520,52 @@
             </div>
           </div>
 
-          <hr style="border:none;border-top:1px solid rgba(212,175,55,0.2);" />
+          <hr class="gold-divider" />
 
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span style="font-size:14px;">游戏音效</span>
+          <div class="settings-toggle-row">
+            <span>牌桌实景音效</span>
             <button class="tb-btn" id="btnSettingsSoundToggle" style="padding:6px 16px;">🔊 开启</button>
           </div>
 
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span style="font-size:14px;">语音报牌 / 吃碰短句</span>
+          <div class="settings-toggle-row">
+            <span>真人语音报牌 / 吃碰短句</span>
             <button class="tb-btn" id="btnSettingsVoiceToggle" style="padding:6px 16px;">🗣️ 开启</button>
           </div>
 
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span style="font-size:14px;">背景音乐 (BGM)</span>
+          <div class="settings-toggle-row">
+            <span>古筝环境音乐 (BGM)</span>
             <button class="tb-btn" id="btnSettingsBgmToggle" style="padding:6px 16px;">🎵 开启</button>
           </div>
 
           <div style="display:flex;align-items:center;gap:12px;">
-            <span style="font-size:13px;color:var(--text-muted);width:80px;">音乐音量</span>
-            <input type="range" id="sliderBgmVolume" min="0" max="1" step="0.05" value="0.35" style="flex:1;accent-color:var(--gold);" />
+            <span style="font-size:13px;color:var(--text-muted);width:76px;">音乐音量</span>
+            <input type="range" id="sliderBgmVolume" min="0" max="1" step="0.05" value="0.32" style="flex:1;accent-color:var(--gold);" />
           </div>
 
-          <div style="display:flex;justify-content:space-between;align-items:center;padding-top:8px;border-top:1px solid rgba(212,175,55,0.2);">
+          <div class="settings-toggle-row" style="padding-top:10px;border-top:1px solid rgba(212,175,55,0.2);">
             <div>
-              <div style="font-size:13px;font-weight:bold;color:var(--gold-light);">版本更新 (v2.5.2)</div>
-              <div style="font-size:11px;color:var(--text-muted);">一键清除旧缓存并拉取最新全套代码</div>
+              <div style="font-size:13px;font-weight:bold;color:var(--gold-light);">当前版本 v3.0.0</div>
+              <div style="font-size:11px;color:var(--text-muted);">一键清除缓存并强制拉取最新版</div>
             </div>
-            <button class="tb-btn" id="btnForceUpdateApp" style="padding:6px 14px;background:rgba(212,175,55,0.2);border-color:var(--gold);color:#ffd700;">🔄 强制刷新最新版</button>
+            <button class="tb-btn" id="btnForceUpdateApp" style="padding:6px 12px;border-color:var(--gold);color:#ffd700;">🔄 强制刷新</button>
           </div>
         </div>
 
-        <button class="primary-btn modal-close-action" style="margin-top:6px;">完成</button>
+        <button class="primary-btn green modal-close-action" style="margin-top:6px;">完成</button>
       </div>
     </div>
 
-    <!-- Modal: Quick Rename (点击底部头像或名字即可快速修改) -->
+    <!-- Modal: Quick Rename -->
     <div class="modal-overlay" id="modalRename">
       <div class="modal-card" style="max-width:380px;">
         <button class="close-btn">✕</button>
         <div class="modal-title">✏️ 自定义雀神大名</div>
         <div class="modal-sub">输入你心仪的麻将封号，留空则由系统自动随机分配</div>
-        <div style="display:flex;gap:8px;margin:14px 0 8px 0;align-items:center;">
-          <input id="inputQuickRename" maxlength="8" placeholder="自定义大名（留空则系统随机）"
-                 style="flex:1;padding:9px 12px;border-radius:8px;background:rgba(0,0,0,0.3);border:1px solid rgba(212,175,55,0.4);color:#fff;font-size:15px;font-weight:bold;" />
-          <button class="mode-dice-btn" id="btnQuickRandomName" type="button" title="随机生成昵称" style="padding:8px 14px;">🎲 随机</button>
+        <div style="display:flex;gap:8px;margin:12px 0 6px 0;align-items:center;">
+          <input id="inputQuickRename" maxlength="8" placeholder="自定义大名（留空则系统随机）" class="gold-input" style="font-size:15px;font-weight:bold;" />
+          <button class="mode-dice-btn" id="btnQuickRandomName" type="button" style="padding:8px 14px;">🎲 随机</button>
         </div>
-        <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:12px;">未输入名称时，系统将为你抽取好运雀神封号</div>
+        <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:10px;">未输入名称时，系统将为你抽取好运雀神封号</div>
         <div style="display:flex;gap:10px;">
           <button class="ghost-btn modal-close-action" style="flex:1;">取消</button>
           <button class="primary-btn orange" id="btnConfirmQuickRename" style="flex:1.5;">确认保存</button>
@@ -553,18 +576,18 @@
 
   <!-- Supabase Realtime SDK -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <!-- Game Scripts -->
-  <script src="./audio.js?v=2.5.5"></script>
-  <script src="./engine.js?v=2.5.5"></script>
-  <script src="./network.js?v=2.5.5"></script>
-  <script src="./qr.js?v=2.5.5"></script>
-  <script src="./app.js?v=2.5.5"></script>
+  <!-- Game Scripts (v3.0.0) -->
+  <script src="./audio.js?v=3.0.0"></script>
+  <script src="./engine.js?v=3.0.0"></script>
+  <script src="./network.js?v=3.0.0"></script>
+  <script src="./qr.js?v=3.0.0"></script>
+  <script src="./app.js?v=3.0.0"></script>
 
   <!-- PWA Service Worker Registration -->
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function() {
-        navigator.serviceWorker.register('./sw.js?v=2.5.5').then(function(reg) {
+        navigator.serviceWorker.register('./sw.js?v=3.0.0').then(function(reg) {
           reg.update();
         }).catch(function(e) {
           console.log('SW register failed: ', e);

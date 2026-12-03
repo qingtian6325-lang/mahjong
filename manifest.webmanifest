@@ -1,19 +1,30 @@
 {
-  "name": "麻将大师 - 豪华翡翠雀台",
+  "name": "麻将大师 - 豪华翡翠雀馆",
   "short_name": "打麻将",
-  "description": "四人对局·「飞」万能牌·花杠计分·听牌推荐·真实牌桌音效·支持多端联机",
+  "description": "立体国风四人麻将·「飛」万能吃碰胡·开局四飞天胡·十三幺·八花杠·实景骨瓷音效·多端联机",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "landscape",
-  "theme_color": "#072a19",
-  "background_color": "#05140d",
+  "theme_color": "#072617",
+  "background_color": "#05120b",
   "icons": [
     {
-      "src": "./icon.svg",
-      "sizes": "192x192 512x512",
-      "type": "image/svg+xml",
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
       "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
     }
   ]
 }

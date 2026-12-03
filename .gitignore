@@ -12,6 +12,7 @@ dist/
 # Test artifacts
 test-*.png
 live-*.png
+e2e-screenshots/
 
 # Mobile Build Caches
 android/.gradle/

@@ -1,7 +1,8 @@
 /**
- * Mahjong Game Engine & Rules
- * Implements 4-Player Mahjong with 4 Wild "飞" Tiles, 8 Flowers, Flower Kongs, Over-water (过水),
- * Advanced Ting (听牌) Detection, and AI heuristics.
+ * Mahjong Game Engine & Rules (v3.0.0)
+ * Complete 4-Player Mahjong with 4 Wild "飞" Tiles, 8 Flowers, Flower Kongs, Over-water (过水),
+ * Exact DP Win Detection (including 8/9+飞, Seven Pairs, Thirteen Orphans, Four-Wild Tianhu),
+ * Wild Chi / Wild Peng Combinations, Winning Pattern Analyzer, Ting Assistant & Master AI.
  */
 (function() {
   'use strict';
@@ -13,6 +14,9 @@
   var WINDS = ['东', '南', '西', '北'];
   var BOT_NAMES = ['雀神阿强', '千王小美', '稳健老王'];
   var CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九'];
+  var YAOJIU = [0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33];
+  var YAOJIU_SET = {};
+  for (var yk = 0; yk < YAOJIU.length; yk++) YAOJIU_SET[YAOJIU[yk]] = true;
 
   function isFlower(t) { return t >= 35 && t <= 42; }
   function isWild(t) { return t === WILD; }
@@ -23,6 +27,15 @@
     if (t === WILD) return '飞';
     if (isFlower(t)) return FLOWER_NAMES[t - 35];
     if (t < 9) return CN_NUM[t] + '万';
+    if (t < 18) return CN_NUM[t - 9] + '条';
+    if (t < 27) return CN_NUM[t - 18] + '筒';
+    return HONORS[t - 27];
+  }
+
+  function tileShortName(t) {
+    if (t === WILD) return '飞';
+    if (isFlower(t)) return FLOWER_NAMES[t - 35];
+    if (t < 9) return (t + 1) + '万';
     if (t < 18) return (t - 8) + '条';
     if (t < 27) return (t - 17) + '筒';
     return HONORS[t - 27];
@@ -37,12 +50,12 @@
     return 'zi';
   }
 
-  /* ================= Traditional Authentic Tile Art (Matching Reference Set) ================= */
+  /* ================= Traditional Authentic Tile Art ================= */
   var NAVY = '#1b2d69';   // Traditional cobalt / navy blue
   var RED = '#c0392b';    // Vermilion / crimson red
   var GREEN = '#1b7a43';  // Jade green
-  var GOLD = '#d4af37';   // Imperial gold
-  var SERIF = "'KaiTi', 'STKaiti', 'Kaiti SC', 'SimSun', serif";
+  var SERIF = "'KaiTi', 'STKaiti', 'Kaiti SC', 'Songti SC', 'SimSun', serif";
+  var wildGradSeq = 0;
 
   // Concentric target dot for 筒子 (Pins / Dots)
   function concentricDot(x, y, r, color) {
@@ -84,30 +97,22 @@
   // 1条: Authentic Chinese Sparrow / Peacock (幺鸡)
   function bird1Tiao() {
     return '<g transform="translate(20, 27) scale(0.92)">' +
-      // Branch perch
       '<path d="M -15 10 L 15 10" stroke="' + GREEN + '" stroke-width="2.4" stroke-linecap="round"/>' +
       '<line x1="-8" y1="10" x2="-6" y2="13" stroke="' + GREEN + '" stroke-width="1.5"/>' +
-      // Red feet
       '<line x1="-3" y1="5" x2="-5" y2="10" stroke="' + RED + '" stroke-width="1.8"/>' +
       '<line x1="2" y1="5" x2="4" y2="10" stroke="' + RED + '" stroke-width="1.8"/>' +
-      // Long sweeping tail feathers
       '<path d="M -2 7 C -7 14, -13 18, -14 24 C -11 21, -6 16, 0 8" fill="' + GREEN + '"/>' +
       '<path d="M 1 6 C 0 14, 2 20, 3 25 C 2 19, 2 13, 3 7" fill="' + NAVY + '"/>' +
       '<path d="M -7 18 C -11 22, -14 25, -15 26 C -12 24, -8 20, -5 16" fill="' + RED + '"/>' +
-      // Breast & body
       '<path d="M -7 -4 C -8 3, -4 7, 1 7 C 6 7, 9 3, 7 -4 Z" fill="' + NAVY + '"/>' +
       '<path d="M -6 -1 C -3 2, 2 3, 6 0" fill="none" stroke="#ffffff" stroke-width="1.2"/>' +
       '<path d="M -5 3 C -2 5, 2 5, 5 3" fill="none" stroke="#ffffff" stroke-width="1.2"/>' +
-      // Green wing back
       '<path d="M -1 -6 C 6 -8, 12 -4, 10 3 C 8 8, 3 8, 0 5 Z" fill="' + GREEN + '"/>' +
       '<path d="M 2 -3 C 6 -3, 8 0, 7 4" fill="none" stroke="rgba(255,255,255,0.5)" stroke-width="1"/>' +
-      // Head & eye
       '<circle cx="-4" cy="-8" r="4.5" fill="' + NAVY + '"/>' +
       '<circle cx="-5.5" cy="-8.5" r="1.3" fill="#ffffff"/>' +
       '<circle cx="-5.8" cy="-8.5" r="0.6" fill="#000000"/>' +
-      // Red beak
       '<polygon points="-8,-9.5 -13,-8 -8,-6.5" fill="' + RED + '"/>' +
-      // Red comb
       '<path d="M -3 -12 C -5 -15, -8 -13, -7 -10 C -8 -10, -9 -11, -8 -9 Z" fill="' + RED + '"/>' +
       '</g>';
   }
@@ -115,12 +120,10 @@
   // 8条: Authentic M-shape curved bamboo shoots (青八条)
   function stems8Tiao() {
     return (
-      // Top M
       bambooStick(10.5, 18, GREEN, 0.82, 28) +
       bambooStick(17, 13, GREEN, 0.82, -28) +
       bambooStick(23, 13, GREEN, 0.82, 28) +
       bambooStick(29.5, 18, GREEN, 0.82, -28) +
-      // Bottom M
       bambooStick(10.5, 39, GREEN, 0.82, 28) +
       bambooStick(17, 34, GREEN, 0.82, -28) +
       bambooStick(23, 34, GREEN, 0.82, 28) +
@@ -130,7 +133,7 @@
 
   // Flower / Season Tile SVG (35 - 42)
   function flowerTileSVG(t) {
-    var idx = t - 35; // 0 to 7
+    var idx = t - 35;
     var names = ['春', '夏', '秋', '冬', '梅', '兰', '竹', '菊'];
     var numChars = ['一', '二', '三', '四', '1', '2', '3', '4'];
     var name = names[idx];
@@ -139,13 +142,11 @@
     var badgeCol = isSeason ? RED : NAVY;
 
     var out = '';
-    // Top Numeral & Name Badge
     out += '<text x="9" y="14" font-size="12" font-weight="900" fill="' + badgeCol + '" font-family="' + SERIF + '">' + num + '</text>';
     out += '<rect x="23" y="5" width="13" height="12" rx="3" fill="' + badgeCol + '" opacity="0.12"/>';
     out += '<text x="29.5" y="14.5" text-anchor="middle" font-size="9.5" font-weight="bold" fill="' + badgeCol + '" font-family="' + SERIF + '">' + name + '</text>';
 
-    // Beautiful Botanical Illustration in Center
-    if (idx === 0) { // 春 (Spring Plum)
+    if (idx === 0) {
       out += '<g transform="translate(20,35)">' +
         '<path d="M -6 16 Q -2 4 4 -6 Q 6 -10 10 -14" stroke="' + NAVY + '" stroke-width="1.8" fill="none" stroke-linecap="round"/>' +
         '<circle cx="-2" cy="2" r="4.5" fill="' + RED + '"/>' +
@@ -154,7 +155,7 @@
         '<circle cx="6" cy="-4" r="1.2" fill="#f5cd79"/>' +
         '<path d="M 2 8 Q 8 6 10 0" stroke="' + GREEN + '" stroke-width="1.5" fill="none"/>' +
         '</g>';
-    } else if (idx === 1) { // 夏 (Summer Lotus)
+    } else if (idx === 1) {
       out += '<g transform="translate(20,35)">' +
         '<path d="M 0 16 L 0 -2" stroke="' + GREEN + '" stroke-width="2" stroke-linecap="round"/>' +
         '<path d="M 0 -2 C -7 -6, -9 -14, 0 -16 C 9 -14, 7 -6, 0 -2 Z" fill="' + RED + '"/>' +
@@ -162,7 +163,7 @@
         '<path d="M 4 -4 C 11 -6, 11 -12, 4 -13" fill="none" stroke="' + RED + '" stroke-width="1.5"/>' +
         '<ellipse cx="-6" cy="10" rx="6" ry="2.5" fill="' + GREEN + '"/>' +
         '</g>';
-    } else if (idx === 2) { // 秋 (Autumn Chrysanthemum)
+    } else if (idx === 2) {
       out += '<g transform="translate(20,35)">' +
         '<path d="M 0 16 Q -4 6 2 -2" stroke="' + NAVY + '" stroke-width="1.8" fill="none"/>' +
         '<circle cx="2" cy="-6" r="7" fill="' + RED + '"/>' +
@@ -171,7 +172,7 @@
         '<path d="M -2 6 C -8 4, -8 0, -4 0" fill="' + GREEN + '"/>' +
         '<path d="M 3 4 C 9 2, 9 -2, 5 -2" fill="' + GREEN + '"/>' +
         '</g>';
-    } else if (idx === 3) { // 冬 (Winter Pine / Bamboo)
+    } else if (idx === 3) {
       out += '<g transform="translate(20,35)">' +
         '<path d="M -4 16 L -4 -12" stroke="' + GREEN + '" stroke-width="2.5" stroke-linecap="round"/>' +
         '<path d="M 5 16 L 5 -8" stroke="' + GREEN + '" stroke-width="2" stroke-linecap="round"/>' +
@@ -179,7 +180,7 @@
         '<path d="M -4 -4 Q -12 -6 -10 -12" stroke="' + GREEN + '" stroke-width="1.5" fill="none"/>' +
         '<path d="M 5 2 Q 13 0 11 -6" stroke="' + GREEN + '" stroke-width="1.5" fill="none"/>' +
         '</g>';
-    } else if (idx === 4) { // 梅 (Plum Flower)
+    } else if (idx === 4) {
       out += '<g transform="translate(20,35)">' +
         '<path d="M -8 16 Q 0 4 6 -8" stroke="' + NAVY + '" stroke-width="1.8" fill="none" stroke-linecap="round"/>' +
         '<circle cx="4" cy="-8" r="5" fill="' + RED + '"/>' +
@@ -188,7 +189,7 @@
         '<circle cx="-3" cy="2" r="1.3" fill="#ffd32a"/>' +
         '<path d="M 3 6 Q 10 4 8 -1" stroke="' + GREEN + '" stroke-width="1.5" fill="none"/>' +
         '</g>';
-    } else if (idx === 5) { // 兰 (Orchid)
+    } else if (idx === 5) {
       out += '<g transform="translate(20,35)">' +
         '<path d="M -6 16 Q -2 6 2 -2" stroke="' + GREEN + '" stroke-width="1.8" fill="none"/>' +
         '<path d="M 2 -2 C -5 -6, -6 -14, 2 -16 C 10 -14, 9 -6, 2 -2 Z" fill="' + NAVY + '"/>' +
@@ -196,7 +197,7 @@
         '<path d="M -8 16 C -12 6, -6 -6, 2 -8" stroke="' + GREEN + '" stroke-width="1.4" fill="none"/>' +
         '<path d="M -2 16 C 8 8, 12 -2, 8 -12" stroke="' + GREEN + '" stroke-width="1.4" fill="none"/>' +
         '</g>';
-    } else if (idx === 6) { // 竹 (Bamboo)
+    } else if (idx === 6) {
       out += '<g transform="translate(20,35)">' +
         '<path d="M -3 16 L -3 -14" stroke="' + GREEN + '" stroke-width="2.6" stroke-linecap="round"/>' +
         '<line x1="-5" y1="2" x2="-1" y2="2" stroke="rgba(0,0,0,0.3)" stroke-width="1"/>' +
@@ -206,7 +207,7 @@
         '<path d="M -3 2 Q -11 0 -9 -6 Q -5 -2 -3 1" fill="' + GREEN + '"/>' +
         '<path d="M 5 2 Q 13 0 11 -6 Q 7 -2 5 1" fill="' + GREEN + '"/>' +
         '</g>';
-    } else if (idx === 7) { // 菊 (Chrysanthemum)
+    } else if (idx === 7) {
       out += '<g transform="translate(20,35)">' +
         '<path d="M 0 16 L 0 4" stroke="' + GREEN + '" stroke-width="2"/>' +
         '<circle cx="0" cy="-4" r="8" fill="' + RED + '"/>' +
@@ -216,25 +217,26 @@
         '<path d="M 2 8 C 8 6, 9 0, 4 2" fill="' + GREEN + '"/>' +
         '</g>';
     }
-
     return out;
   }
 
   function faceSVG(t) {
     var s = '<svg viewBox="0 0 40 56" class="tile-face-svg" aria-hidden="true">';
 
-    // 1. 飞牌 (Wild Tile - 34)
+    // 1. 飞牌 (Wild Tile - 34) — unique gradient id to avoid DOM duplicate-ID collisions
     if (t === WILD) {
+      var gid = 'wg' + (++wildGradSeq % 100000);
       return s +
         '<defs>' +
-        '<linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">' +
-        '<stop offset="0%" stop-color="#fff099"/><stop offset="50%" stop-color="#e5a91e"/><stop offset="100%" stop-color="#9e6d04"/>' +
+        '<linearGradient id="' + gid + '" x1="0%" y1="0%" x2="100%" y2="100%">' +
+        '<stop offset="0%" stop-color="#fff099"/><stop offset="50%" stop-color="#d99a16"/><stop offset="100%" stop-color="#8c5b00"/>' +
         '</linearGradient>' +
         '</defs>' +
-        '<rect x="2" y="2" width="36" height="52" rx="3.5" fill="none" stroke="url(#goldGrad)" stroke-width="1.6" stroke-dasharray="3 1.5"/>' +
-        '<text x="20" y="36" text-anchor="middle" font-size="28" font-weight="900" fill="' + RED + '" font-family="' + SERIF + '">飛</text>' +
-        '<rect x="8" y="42" width="24" height="9" rx="4.5" fill="#f5c242"/>' +
-        '<text x="20" y="49" text-anchor="middle" font-size="7.5" font-weight="900" fill="#5c3800">万能</text>' +
+        '<rect x="2.2" y="2.2" width="35.6" height="51.6" rx="3.5" fill="none" stroke="url(#' + gid + ')" stroke-width="1.8"/>' +
+        '<rect x="4.5" y="4.5" width="31" height="47" rx="2.2" fill="none" stroke="#e5b842" stroke-width="0.6" stroke-dasharray="2.5 1.5"/>' +
+        '<text x="20" y="35" text-anchor="middle" font-size="27" font-weight="900" fill="' + RED + '" font-family="' + SERIF + '">飛</text>' +
+        '<rect x="7" y="41.5" width="26" height="9.5" rx="4.75" fill="#d49617"/>' +
+        '<text x="20" y="48.8" text-anchor="middle" font-size="7.2" font-weight="900" fill="#fff9db">万能</text>' +
         '</svg>';
     }
 
@@ -255,142 +257,125 @@
     // 4. 条子 (Bamboo / Sou - 9 to 17)
     if (t < 18) {
       var n = t - 8;
-      if (n === 1) { // 1条: 幺鸡神鸟
-        return s + bird1Tiao() + '</svg>';
-      }
-      if (n === 2) {
-        return s + bambooStick(20, 17, GREEN) + bambooStick(20, 39, GREEN) + '</svg>';
-      }
-      if (n === 3) {
-        return s + bambooStick(20, 15, GREEN) + bambooStick(13, 38, GREEN) + bambooStick(27, 38, GREEN) + '</svg>';
-      }
+      if (n === 1) return s + bird1Tiao() + '</svg>';
+      if (n === 2) return s + bambooStick(20, 17, GREEN) + bambooStick(20, 39, GREEN) + '</svg>';
+      if (n === 3) return s + bambooStick(20, 15, GREEN) + bambooStick(13, 38, GREEN) + bambooStick(27, 38, GREEN) + '</svg>';
       if (n === 4) {
         return s +
           bambooStick(13, 17, GREEN) + bambooStick(27, 17, GREEN) +
-          bambooStick(13, 39, GREEN) + bambooStick(27, 39, GREEN) +
-          '</svg>';
+          bambooStick(13, 39, GREEN) + bambooStick(27, 39, GREEN) + '</svg>';
       }
-      if (n === 5) { // 4 green corners + 1 RED center
+      if (n === 5) {
         return s +
           bambooStick(13, 16, GREEN) + bambooStick(27, 16, GREEN) +
           bambooStick(20, 28, RED) +
-          bambooStick(13, 40, GREEN) + bambooStick(27, 40, GREEN) +
-          '</svg>';
+          bambooStick(13, 40, GREEN) + bambooStick(27, 40, GREEN) + '</svg>';
       }
-      if (n === 6) { // 3 top green, 3 bottom green
+      if (n === 6) {
         return s +
           bambooStick(12, 17, GREEN) + bambooStick(20, 17, GREEN) + bambooStick(28, 17, GREEN) +
-          bambooStick(12, 39, GREEN) + bambooStick(20, 39, GREEN) + bambooStick(28, 39, GREEN) +
-          '</svg>';
+          bambooStick(12, 39, GREEN) + bambooStick(20, 39, GREEN) + bambooStick(28, 39, GREEN) + '</svg>';
       }
-      if (n === 7) { // 1 RED top, 6 green below (3 middle, 3 bottom)
+      if (n === 7) {
         return s +
           bambooStick(20, 13, RED) +
           bambooStick(12, 28, GREEN) + bambooStick(20, 28, GREEN) + bambooStick(28, 28, GREEN) +
-          bambooStick(12, 43, GREEN) + bambooStick(20, 43, GREEN) + bambooStick(28, 43, GREEN) +
-          '</svg>';
+          bambooStick(12, 43, GREEN) + bambooStick(20, 43, GREEN) + bambooStick(28, 43, GREEN) + '</svg>';
       }
-      if (n === 8) { // 两个 M 形双弯八条 (青八条)
-        return s + stems8Tiao() + '</svg>';
-      }
-      if (n === 9) { // 3 green left, 3 RED middle, 3 green right
+      if (n === 8) return s + stems8Tiao() + '</svg>';
+      if (n === 9) {
         return s +
           bambooStick(12, 14, GREEN) + bambooStick(12, 28, GREEN) + bambooStick(12, 42, GREEN) +
           bambooStick(20, 14, RED) + bambooStick(20, 28, RED) + bambooStick(20, 42, RED) +
-          bambooStick(28, 14, GREEN) + bambooStick(28, 28, GREEN) + bambooStick(28, 42, GREEN) +
-          '</svg>';
+          bambooStick(28, 14, GREEN) + bambooStick(28, 28, GREEN) + bambooStick(28, 42, GREEN) + '</svg>';
       }
     }
 
     // 5. 筒子 (Dots / Pin - 18 to 26)
     if (t < 27) {
       var n2 = t - 17;
-      if (n2 === 1) { // 1筒: 大饼曼陀罗同心圆
-        return s + rosette1Tong() + '</svg>';
-      }
-      if (n2 === 2) { // 2筒: 垂直绿+蓝
-        return s + concentricDot(20, 16, 6.4, GREEN) + concentricDot(20, 40, 6.4, NAVY) + '</svg>';
-      }
-      if (n2 === 3) { // 3筒: 对角绿、红、蓝
-        return s + concentricDot(11, 13, 5.2, GREEN) + concentricDot(20, 28, 5.2, RED) + concentricDot(29, 43, 5.2, NAVY) + '</svg>';
-      }
-      if (n2 === 4) { // 4筒: 蓝绿/绿蓝
+      if (n2 === 1) return s + rosette1Tong() + '</svg>';
+      if (n2 === 2) return s + concentricDot(20, 16, 6.4, GREEN) + concentricDot(20, 40, 6.4, NAVY) + '</svg>';
+      if (n2 === 3) return s + concentricDot(11, 13, 5.2, GREEN) + concentricDot(20, 28, 5.2, RED) + concentricDot(29, 43, 5.2, NAVY) + '</svg>';
+      if (n2 === 4) {
         return s +
           concentricDot(13, 16, 5.2, NAVY) + concentricDot(27, 16, 5.2, GREEN) +
-          concentricDot(13, 40, 5.2, GREEN) + concentricDot(27, 40, 5.2, NAVY) +
-          '</svg>';
+          concentricDot(13, 40, 5.2, GREEN) + concentricDot(27, 40, 5.2, NAVY) + '</svg>';
       }
-      if (n2 === 5) { // 5筒: 4角 + 红中心
+      if (n2 === 5) {
         return s +
           concentricDot(12, 15, 4.8, NAVY) + concentricDot(28, 15, 4.8, GREEN) +
           concentricDot(20, 28, 5.8, RED) +
-          concentricDot(12, 41, 4.8, GREEN) + concentricDot(28, 41, 4.8, NAVY) +
-          '</svg>';
+          concentricDot(12, 41, 4.8, GREEN) + concentricDot(28, 41, 4.8, NAVY) + '</svg>';
       }
-      if (n2 === 6) { // 6筒: 上2绿，下4红
+      if (n2 === 6) {
         return s +
           concentricDot(13, 14, 4.8, GREEN) + concentricDot(27, 14, 4.8, GREEN) +
           concentricDot(13, 29, 4.8, RED) + concentricDot(27, 29, 4.8, RED) +
-          concentricDot(13, 43, 4.8, RED) + concentricDot(27, 43, 4.8, RED) +
-          '</svg>';
+          concentricDot(13, 43, 4.8, RED) + concentricDot(27, 43, 4.8, RED) + '</svg>';
       }
-      if (n2 === 7) { // 7筒: 上3斜绿，下4红
+      if (n2 === 7) {
         return s +
           concentricDot(11, 12, 4.2, GREEN) + concentricDot(20, 17, 4.2, GREEN) + concentricDot(29, 22, 4.2, GREEN) +
           concentricDot(13, 34, 4.5, RED) + concentricDot(27, 34, 4.5, RED) +
-          concentricDot(13, 46, 4.5, RED) + concentricDot(27, 46, 4.5, RED) +
-          '</svg>';
+          concentricDot(13, 46, 4.5, RED) + concentricDot(27, 46, 4.5, RED) + '</svg>';
       }
-      if (n2 === 8) { // 8筒: 全蓝 (2列各4)
+      if (n2 === 8) {
         return s +
           concentricDot(13, 11, 4.2, NAVY) + concentricDot(13, 22, 4.2, NAVY) +
           concentricDot(13, 33, 4.2, NAVY) + concentricDot(13, 44, 4.2, NAVY) +
           concentricDot(27, 11, 4.2, NAVY) + concentricDot(27, 22, 4.2, NAVY) +
-          concentricDot(27, 33, 4.2, NAVY) + concentricDot(27, 44, 4.2, NAVY) +
-          '</svg>';
+          concentricDot(27, 33, 4.2, NAVY) + concentricDot(27, 44, 4.2, NAVY) + '</svg>';
       }
-      if (n2 === 9) { // 9筒: 上3绿，中3红，下3蓝
+      if (n2 === 9) {
         return s +
           concentricDot(11, 13, 4.2, GREEN) + concentricDot(20, 13, 4.2, GREEN) + concentricDot(29, 13, 4.2, GREEN) +
           concentricDot(11, 28, 4.2, RED) + concentricDot(20, 28, 4.2, RED) + concentricDot(29, 28, 4.2, RED) +
-          concentricDot(11, 43, 4.2, NAVY) + concentricDot(20, 43, 4.2, NAVY) + concentricDot(29, 43, 4.2, NAVY) +
-          '</svg>';
+          concentricDot(11, 43, 4.2, NAVY) + concentricDot(20, 43, 4.2, NAVY) + concentricDot(29, 43, 4.2, NAVY) + '</svg>';
       }
     }
 
     // 6. 字牌 (Honors - 27 to 33)
     var h = t - 27;
-    // 31: 中 (红)
     if (h === 4) {
       return s + '<text x="20" y="38" text-anchor="middle" font-size="28" font-weight="900" fill="' + RED + '" font-family="' + SERIF + '">中</text></svg>';
     }
-    // 32: 發 (绿)
     if (h === 5) {
       return s + '<text x="20" y="38" text-anchor="middle" font-size="28" font-weight="900" fill="' + GREEN + '" font-family="' + SERIF + '">發</text></svg>';
     }
-    // 33: 白 / 白板 (深蓝双线框)
     if (h === 6) {
       return s +
         '<rect x="8" y="9" width="24" height="38" rx="3.5" fill="none" stroke="' + NAVY + '" stroke-width="2"/>' +
         '<rect x="11.5" y="12.5" width="17" height="31" rx="2" fill="none" stroke="' + NAVY + '" stroke-width="1"/>' +
         '</svg>';
     }
-    // 27: 東, 28: 南, 29: 西, 30: 北 (深蓝书法体)
     var windChars = ['東', '南', '西', '北'];
     return s + '<text x="20" y="38" text-anchor="middle" font-size="28" font-weight="900" fill="' + NAVY + '" font-family="' + SERIF + '">' + windChars[h] + '</text></svg>';
   }
 
-  function tileHTML(t, extraClass) {
+  function tileHTML(t, extraClass, opts) {
+    opts = opts || {};
     var cls = 'mj-tile' + (extraClass ? ' ' + extraClass : '');
     var suit = tileSuit(t);
     cls += ' suit-' + suit;
     if (t === WILD) cls += ' is-wild';
-    return '<div class="' + cls + '" data-tile="' + t + '">' +
+    var wildTag = '';
+    if (t === WILD && opts.wildAs !== undefined && opts.wildAs !== null && opts.wildAs >= 0 && opts.wildAs < 34) {
+      wildTag = '<span class="wild-as-badge">代' + tileShortName(opts.wildAs) + '</span>';
+    }
+    var customBadge = opts.badge ? '<span class="' + (opts.badgeClass || 'tile-corner-badge') + '">' + opts.badge + '</span>' : '';
+    var dataIndexAttr = (opts.dataIndex !== undefined && opts.dataIndex !== null) ? ' data-index="' + opts.dataIndex + '"' : '';
+    var styleAttr = opts.style ? ' style="' + opts.style + '"' : '';
+    var overlayHtml = opts.overlayHtml || '';
+    return '<div class="' + cls + '"' + dataIndexAttr + styleAttr + ' data-tile="' + t + '">' +
       '<div class="tile-3d-wrap">' +
-        '<div class="tile-face">' + faceSVG(t) + '</div>' +
-        '<div class="tile-edge"></div>' +
         '<div class="tile-back"></div>' +
+        '<div class="tile-edge"></div>' +
+        '<div class="tile-face">' + faceSVG(t) + '</div>' +
       '</div>' +
+      wildTag +
+      customBadge +
+      overlayHtml +
     '</div>';
   }
 
@@ -403,43 +388,173 @@
     '</div>';
   }
 
-  /* ================= Win Detection (with 4 Wild "飞") ================= */
+  /* ================= Exact Win Detection (with 4 Wild "飞") ================= */
   function countsOf(hand) {
     var c = new Array(34).fill(0), w = 0;
+    if (!hand) return { c: c, w: 0 };
     for (var i = 0; i < hand.length; i++) {
       if (hand[i] === WILD) w++;
-      else if (hand[i] < 34) c[hand[i]]++;
+      else if (hand[i] >= 0 && hand[i] < 34) c[hand[i]]++;
     }
     return { c: c, w: w };
   }
 
-  function meldsOk(c, w) {
-    var i = -1;
-    for (var k = 0; k < 34; k++) {
-      if (c[k] > 0) { i = k; break; }
-    }
-    if (i === -1) return w % 3 === 0;
+  function hasFourWilds(hand) {
+    return countsOf(hand).w >= 4;
+  }
 
-    // 1. Try Triplet anchored at i
-    var useReal = Math.min(c[i], 3), need = 3 - useReal;
-    if (need <= w) {
-      var c2 = c.slice();
-      c2[i] -= useReal;
-      if (meldsOk(c2, w - need)) return true;
-    }
+  // Exact memoized DP: minimum wilds needed to partition a single 9-tile suit array into valid melds (triplets & sequences)
+  // Handles EVERY wild placement including 8+9+飞 -> [7(飞), 8, 9] and 1+3+飞 -> [1, 2(飞), 3]!
+  var suitMeldMemo = {};
+  function minWildsForSuitArr(s) {
+    var key = 0;
+    for (var k = 0; k < 9; k++) key = key * 5 + s[k];
+    if (key === 0) return 0;
+    var cached = suitMeldMemo[key];
+    if (cached !== undefined) return cached;
 
-    // 2. Try Sequence anchored at i (suits only, no honors)
-    if (i < 27 && (i % 9) <= 6) {
-      var c3 = c.slice();
-      c3[i] -= 1;
+    var i = 0;
+    while (i < 9 && s[i] === 0) i++;
+    var best = 99;
+
+    // 1. Triplet at i:
+    if (s[i] >= 3) {
+      s[i] -= 3;
+      var r3 = minWildsForSuitArr(s);
+      if (r3 < best) best = r3;
+      s[i] += 3;
+    }
+    if (s[i] >= 2) {
+      s[i] -= 2;
+      var r2 = 1 + minWildsForSuitArr(s);
+      if (r2 < best) best = r2;
+      s[i] += 2;
+    }
+    s[i] -= 1;
+    var r1 = 2 + minWildsForSuitArr(s);
+    if (r1 < best) best = r1;
+    s[i] += 1;
+
+    // 2. Sequence starting at i: [i, i+1, i+2] (i <= 6)
+    if (i <= 6) {
       var wNeed = 0;
-      for (var d = 1; d <= 2; d++) {
-        if (c3[i + d] > 0) c3[i + d] -= 1;
-        else wNeed++;
-      }
-      if (wNeed <= w && meldsOk(c3, w - wNeed)) return true;
+      var u1 = s[i + 1] > 0 ? 1 : 0; if (!u1) wNeed++;
+      var u2 = s[i + 2] > 0 ? 1 : 0; if (!u2) wNeed++;
+      s[i]--; s[i + 1] -= u1; s[i + 2] -= u2;
+      var rs1 = wNeed + minWildsForSuitArr(s);
+      if (rs1 < best) best = rs1;
+      s[i]++; s[i + 1] += u1; s[i + 2] += u2;
     }
 
+    // 3. Sequence centered at i: [i-1(wild), i, i+1] (1 <= i <= 7)
+    // Crucial for cases like [8万, 9万, 飞] -> [7(飞), 8万, 9万] costing only 1 wild!
+    if (i >= 1 && i <= 7 && s[i + 1] > 0) {
+      s[i]--; s[i + 1]--;
+      var rs2 = 1 + minWildsForSuitArr(s);
+      if (rs2 < best) best = rs2;
+      s[i]++; s[i + 1]++;
+    }
+
+    suitMeldMemo[key] = best;
+    return best;
+  }
+
+  function minWildsForAllMelds(c) {
+    var need = 0;
+    // 3 suits (万/条/筒)
+    for (var suit = 0; suit < 3; suit++) {
+      var b = suit * 9;
+      var sArr = [c[b], c[b + 1], c[b + 2], c[b + 3], c[b + 4], c[b + 5], c[b + 6], c[b + 7], c[b + 8]];
+      need += minWildsForSuitArr(sArr);
+    }
+    // 7 honors (东南西北中发白): can only form triplets
+    for (var h = 27; h < 34; h++) {
+      var rem = c[h] % 3;
+      if (rem === 1) need += 2;
+      else if (rem === 2) need += 1;
+    }
+    return need;
+  }
+
+  function meldsOk(c, w) {
+    var need = minWildsForAllMelds(c);
+    return need <= w && ((w - need) % 3 === 0);
+  }
+
+  function isSevenPairsCounts(c0, w0) {
+    var sum = 0, odd = 0;
+    for (var t = 0; t < 34; t++) {
+      sum += c0[t];
+      if (c0[t] % 2 === 1) odd++;
+    }
+    if (sum + w0 !== 14) return false;
+    return odd <= w0 && ((w0 - odd) % 2 === 0);
+  }
+
+  function isThirteenOrphansCounts(c0, w0) {
+    var sum = 0;
+    for (var t = 0; t < 34; t++) {
+      if (c0[t] > 0 && !YAOJIU_SET[t]) return false;
+      sum += c0[t];
+    }
+    if (sum + w0 !== 14) return false;
+    var missing = 0;
+    var pairCount = 0;
+    for (var i = 0; i < YAOJIU.length; i++) {
+      var cnt = c0[YAOJIU[i]];
+      if (cnt === 0) missing++;
+      else if (cnt === 2) pairCount++;
+      else if (cnt >= 3) return false;
+    }
+    if (pairCount > 1) return false;
+    var need = missing + (pairCount === 0 ? 1 : 0);
+    return need === w0;
+  }
+
+  function isStandardWinCounts(c0, w0) {
+    for (var t = 0; t < 34; t++) {
+      if (c0[t] >= 2) {
+        c0[t] -= 2;
+        var ok1 = meldsOk(c0, w0);
+        c0[t] += 2;
+        if (ok1) return true;
+      }
+      if (c0[t] >= 1 && w0 >= 1) {
+        c0[t] -= 1;
+        var ok2 = meldsOk(c0, w0 - 1);
+        c0[t] += 1;
+        if (ok2) return true;
+      }
+    }
+    if (w0 >= 2 && meldsOk(c0, w0 - 2)) return true;
+    return false;
+  }
+
+  function isPureTripletsCounts(c0, w0) {
+    function tripletsOk(c, w) {
+      var need = 0;
+      for (var k = 0; k < 34; k++) {
+        var r = c[k] % 3;
+        if (r === 1) need += 2;
+        else if (r === 2) need += 1;
+      }
+      return need <= w && ((w - need) % 3 === 0);
+    }
+    for (var t = 0; t < 34; t++) {
+      if (c0[t] >= 2) {
+        c0[t] -= 2;
+        var ok1 = tripletsOk(c0, w0);
+        c0[t] += 2;
+        if (ok1) return true;
+      }
+      if (c0[t] >= 1 && w0 >= 1) {
+        c0[t] -= 1;
+        var ok2 = tripletsOk(c0, w0 - 1);
+        c0[t] += 1;
+        if (ok2) return true;
+      }
+    }
+    if (w0 >= 2 && tripletsOk(c0, w0 - 2)) return true;
     return false;
   }
 
@@ -449,31 +564,16 @@
     var total = sum + w0;
     if (total + meldCount * 3 !== 14 || total % 3 !== 2) return false;
 
-    // Standard Form: 1 pair + Melds
-    for (var t = 0; t < 34; t++) {
-      if (c0[t] >= 2) {
-        var c = c0.slice(); c[t] -= 2;
-        if (meldsOk(c, w0)) return true;
-      }
-      if (c0[t] >= 1 && w0 >= 1) {
-        var c2 = c0.slice(); c2[t] -= 1;
-        if (meldsOk(c2, w0 - 1)) return true;
-      }
-    }
-    if (w0 >= 2 && meldsOk(c0.slice(), w0 - 2)) return true;
+    // 1. 四飞齐聚 (All 4 wilds in hand = instant win!)
+    if (w0 >= 4) return true;
 
-    // Seven Pairs (七对) - closed hand with 0 melds
+    // 2. Standard 4 Melds + 1 Pair (exact DP with wilds)
+    if (isStandardWinCounts(c0, w0)) return true;
+
+    // 3. Special Closed Hands (meldCount === 0): 七对子 & 十三幺
     if (meldCount === 0 && total === 14) {
-      var pairs = 0, odd = 0;
-      for (var t2 = 0; t2 < 34; t2++) {
-        pairs += Math.floor(c0[t2] / 2);
-        if (c0[t2] % 2) odd++;
-      }
-      var wLeft = w0, used = Math.min(odd, wLeft);
-      pairs += used;
-      wLeft -= used;
-      pairs += Math.floor(wLeft / 2);
-      if (pairs >= 7) return true;
+      if (isSevenPairsCounts(c0, w0)) return true;
+      if (isThirteenOrphansCounts(c0, w0)) return true;
     }
 
     return false;
@@ -481,32 +581,184 @@
 
   function canWinHand(hand, meldCount) {
     var o = countsOf(hand);
-    return canWinCounts(o.c, o.w, meldCount);
+    return canWinCounts(o.c, o.w, meldCount || 0);
   }
 
   function canWinWithTile(hand, meldCount, tile) {
     if (tile === WILD) {
       var o = countsOf(hand);
-      return canWinCounts(o.c, o.w + 1, meldCount);
+      return canWinCounts(o.c, o.w + 1, meldCount || 0);
     }
-    return canWinHand(hand.concat([tile]), meldCount);
+    return canWinHand(hand.concat([tile]), meldCount || 0);
+  }
+
+  /* ================= Winning Pattern Analyzer (华丽牌型播报) ================= */
+  function analyzeWinPatterns(hand, melds, flowers, ctx) {
+    ctx = ctx || {};
+    melds = melds || [];
+    var fullHand = hand ? hand.slice() : [];
+    if (ctx.winTile !== undefined && ctx.winTile !== null && !ctx.isZimo && !ctx.isOpeningFourWilds) {
+      if (fullHand.length + melds.length * 3 === 13) {
+        fullHand.push(ctx.winTile);
+      }
+    }
+
+    var o = countsOf(fullHand);
+    var badges = [];
+    var primaryTitle = ctx.isZimo ? '自摸胡' : '胡牌';
+
+    // Collect all non-wild tile types across hand + exposed melds (counting wildAs for exposed wilds!)
+    var allSuitSet = {};
+    var hasHonors = false;
+    var hasAnyWild = o.w > 0;
+    var hasChi = false;
+    var hasExposedMeld = false;
+
+    for (var i = 0; i < fullHand.length; i++) {
+      var ht = fullHand[i];
+      if (ht === WILD) continue;
+      if (isSuit(ht)) allSuitSet[Math.floor(ht / 9)] = true;
+      else if (isHonor(ht)) hasHonors = true;
+    }
+    for (var m = 0; m < melds.length; m++) {
+      var md = melds[m];
+      if (md.kind === 'chi') hasChi = true;
+      if (md.kind !== 'concealed') hasExposedMeld = true;
+      if (md.usesWild) hasAnyWild = true;
+      var mtiles = md.tiles || [];
+      for (var j = 0; j < mtiles.length; j++) {
+        var mt = mtiles[j];
+        if (mt === WILD) {
+          hasAnyWild = true;
+          if (md.wildAs !== undefined && md.wildAs !== null) mt = md.wildAs;
+          else continue;
+        }
+        if (isSuit(mt)) allSuitSet[Math.floor(mt / 9)] = true;
+        else if (isHonor(mt)) hasHonors = true;
+      }
+    }
+    var suitCount = Object.keys(allSuitSet).length;
+
+    // 1. 四飞天胡 / 天胡 / 四飞齐聚
+    if (ctx.isOpeningFourWilds || (ctx.isOpening && o.w >= 4)) {
+      badges.push('四飞天胡');
+      primaryTitle = '四飞天胡';
+    } else if (ctx.isOpening) {
+      badges.push('天胡');
+      primaryTitle = '天胡';
+    } else if (o.w >= 4) {
+      badges.push('四飞齐聚');
+      primaryTitle = '四飞齐聚';
+    }
+
+    // 2. 十三幺
+    if (melds.length === 0 && isThirteenOrphansCounts(o.c, o.w)) {
+      badges.push('十三幺');
+      if (primaryTitle === '自摸胡' || primaryTitle === '胡牌') primaryTitle = '十三幺';
+    }
+
+    // 3. 字一色 / 清一色 / 混一色
+    if (suitCount === 0 && hasHonors) {
+      badges.push('字一色');
+      if (primaryTitle === '自摸胡' || primaryTitle === '胡牌') primaryTitle = '字一色';
+    } else if (suitCount === 1 && !hasHonors) {
+      badges.push('清一色');
+      if (primaryTitle === '自摸胡' || primaryTitle === '胡牌') primaryTitle = '清一色';
+    } else if (suitCount === 1 && hasHonors) {
+      badges.push('混一色');
+      if (primaryTitle === '自摸胡' || primaryTitle === '胡牌') primaryTitle = '混一色';
+    }
+
+    // 4. 七对子 / 豪华七对
+    if (melds.length === 0 && isSevenPairsCounts(o.c, o.w) && !isStandardWinCounts(o.c, o.w)) {
+      var hasQuad = false;
+      for (var qt = 0; qt < 34; qt++) if (o.c[qt] === 4) hasQuad = true;
+      var qdLabel = hasQuad ? '豪华七对' : '七对子';
+      badges.push(qdLabel);
+      if (primaryTitle === '自摸胡' || primaryTitle === '胡牌') primaryTitle = qdLabel;
+    } else if (melds.length === 0 && isSevenPairsCounts(o.c, o.w) && o.w < 4) {
+      // Even if also valid standard, celebrate 豪华七对 when has a quad
+      var hasQuad2 = false;
+      for (var qt2 = 0; qt2 < 34; qt2++) if (o.c[qt2] === 4) hasQuad2 = true;
+      if (hasQuad2) {
+        badges.push('豪华七对');
+        if (primaryTitle === '自摸胡' || primaryTitle === '胡牌') primaryTitle = '豪华七对';
+      }
+    }
+
+    // 5. 大三元 (中31, 发32, 白33)
+    var dragonMelds = 0;
+    for (var d = 31; d <= 33; d++) {
+      var hasDM = false;
+      for (var dm = 0; dm < melds.length; dm++) {
+        var md2 = melds[dm];
+        if (md2.kind !== 'chi' && ((md2.tiles && md2.tiles[0] === d) || md2.wildAs === d)) hasDM = true;
+      }
+      if (hasDM || o.c[d] >= 3) dragonMelds++;
+    }
+    if (dragonMelds === 3) {
+      badges.push('大三元');
+      if (primaryTitle === '自摸胡' || primaryTitle === '胡牌') primaryTitle = '大三元';
+    }
+
+    // 6. 碰碰胡
+    if (!hasChi && o.w < 4 && isPureTripletsCounts(o.c, o.w)) {
+      badges.push('碰碰胡');
+      if (primaryTitle === '自摸胡' || primaryTitle === '胡牌') primaryTitle = '碰碰胡';
+    }
+
+    // 7. Contextual honors
+    if (ctx.isAfterKong && ctx.isZimo) {
+      badges.push('杠上开花');
+      if (primaryTitle === '自摸胡' || primaryTitle === '胡牌') primaryTitle = '杠上开花';
+    }
+    if (ctx.isLastTile) {
+      badges.push('海底捞月');
+      if (primaryTitle === '自摸胡' || primaryTitle === '胡牌') primaryTitle = '海底捞月';
+    }
+    if (melds.length === 4 && hasExposedMeld) {
+      badges.push('全求人');
+    }
+    if (!hasExposedMeld && !ctx.isOpeningFourWilds) {
+      badges.push('门前清');
+    }
+    if (!hasAnyWild) {
+      badges.push('无飞硬胡');
+    }
+    if (ctx.isZimo && badges.indexOf('四飞天胡') < 0 && badges.indexOf('天胡') < 0) {
+      badges.push('自摸');
+    } else if (!ctx.isZimo && !ctx.isOpeningFourWilds) {
+      badges.push('点炮胡');
+    }
+    if (badges.length === 0) {
+      badges.push('平胡');
+    }
+
+    var voiceLabel = primaryTitle;
+    if (primaryTitle === '自摸胡') voiceLabel = '自摸！';
+    else if (primaryTitle === '胡牌') voiceLabel = '胡牌！';
+    else if (ctx.isZimo && primaryTitle.indexOf('自摸') < 0 && primaryTitle.indexOf('天胡') < 0) {
+      voiceLabel = primaryTitle + '！自摸！';
+    } else {
+      voiceLabel = primaryTitle + '！';
+    }
+
+    return {
+      primaryTitle: primaryTitle,
+      badges: badges,
+      voiceLabel: voiceLabel
+    };
   }
 
   /* ================= Advanced Ting (听牌) Detection ================= */
-  /**
-   * Analyzes the hand to find which discards lead to Ting, and what tiles win.
-   * @param {Array<number>} hand - Current hand of player (14 tiles when waiting to discard, or 13 tiles)
-   * @param {number} meldCount - Number of melds already exposed
-   * @param {Object} visibleCounts - Map of tile index -> count visible on table (in discards, melds, hand)
-   * @returns {Object} tingMap: { [discardTile]: [{ tile: winTile, remaining: count }], ... }
-   */
   function analyzeTing(hand, meldCount, visibleCounts) {
     var result = {};
     if (!hand || !hand.length) return result;
     visibleCounts = visibleCounts || {};
+    meldCount = meldCount || 0;
 
     if (hand.length % 3 === 2) {
-      // 14 tiles: check discarding each unique tile
+      // 14-tile equivalent: check discarding each unique non-WILD tile
       var checkedDiscards = {};
       for (var i = 0; i < hand.length; i++) {
         var dTile = hand[i];
@@ -517,13 +769,10 @@
         subHand.splice(i, 1);
 
         var winTiles = [];
-        // Test all possible winning tiles 0..34 (including WILD)
         for (var w = 0; w <= 34; w++) {
           if (canWinWithTile(subHand, meldCount, w)) {
             var seen = visibleCounts[w] || 0;
-            // deduct the copy in hand if we're holding it
-            var totalAvailable = 4;
-            var remaining = Math.max(0, totalAvailable - seen);
+            var remaining = Math.max(0, 4 - seen);
             winTiles.push({ tile: w, remaining: remaining, name: tileName(w) });
           }
         }
@@ -532,7 +781,7 @@
         }
       }
     } else if (hand.length % 3 === 1) {
-      // 13 tiles: directly calculate what tiles we're waiting on
+      // 13-tile equivalent: directly calculate what tiles we're waiting on
       var waits = [];
       for (var w2 = 0; w2 <= 34; w2++) {
         if (canWinWithTile(hand, meldCount, w2)) {
@@ -548,54 +797,147 @@
     return result;
   }
 
-  /* ================= Chi (吃) Combinations ================= */
+  /* ================= Chi (吃) Combinations (with 1 Wild "飞" support!) ================= */
+  /**
+   * Finds all valid Chi combinations for discardTile using either:
+   * - 2 real tiles from hand (normal Chi, listed first)
+   * - 1 real tile + 1 "飞" (WILD) from hand (Wild Chi, choosing which position "飞" fills!)
+   * Note: Using 2 "飞" is NOT allowed per rules.
+   * Each returned option is an object:
+   *   { tiles: [t0, t1, t2], seq: [s0, s1, s2], remove: [r0, r1], usesWild: bool, wildAs: number|null, claimTile: number }
+   */
   function findChiOptions(hand, discardTile) {
-    if (discardTile >= 27 || discardTile === WILD || isFlower(discardTile)) return [];
+    if (!hand || discardTile < 0 || discardTile >= 27 || discardTile === WILD || isFlower(discardTile)) return [];
     var r = discardTile % 9;
-    var base = Math.floor(discardTile / 9) * 9;
-    var set = {};
-    for (var i = 0; i < hand.length; i++) set[hand[i]] = true;
+    var count = {};
+    var wildCount = 0;
+    for (var i = 0; i < hand.length; i++) {
+      if (hand[i] === WILD) wildCount++;
+      else count[hand[i]] = (count[hand[i]] || 0) + 1;
+    }
 
-    var options = [];
-    // 1. [discard-2, discard-1, discard]
-    if (r >= 2 && set[discardTile - 2] && set[discardTile - 1]) {
-      options.push([discardTile - 2, discardTile - 1, discardTile]);
+    var normalOpts = [];
+    var wildOpts = [];
+
+    // 3 possible 3-tile sequence windows containing discardTile
+    var windows = [];
+    if (r >= 2) windows.push([discardTile - 2, discardTile - 1, discardTile]);
+    if (r >= 1 && r <= 7) windows.push([discardTile - 1, discardTile, discardTile + 1]);
+    if (r <= 6) windows.push([discardTile, discardTile + 1, discardTile + 2]);
+
+    for (var w = 0; w < windows.length; w++) {
+      var seq = windows[w];
+      // Identify the 2 partner tiles needed from hand (the ones !== discardTile)
+      var partners = [];
+      for (var k = 0; k < 3; k++) {
+        if (seq[k] !== discardTile) partners.push(seq[k]);
+      }
+      var a = partners[0], b = partners[1];
+      var hasA = (count[a] || 0) >= 1;
+      var hasB = (count[b] || 0) >= 1;
+
+      if (hasA && hasB) {
+        // Normal Chi (strictly dominates wasting a wild for the exact same window)
+        normalOpts.push({
+          tiles: seq.slice(),
+          seq: seq.slice(),
+          remove: [a, b],
+          usesWild: false,
+          wildAs: null,
+          claimTile: discardTile
+        });
+      } else if (wildCount >= 1) {
+        if (hasA && !hasB) {
+          // Use real `a` + WILD acting as `b`
+          var tilesA = seq.map(function(x) { return x === b ? WILD : x; });
+          wildOpts.push({
+            tiles: tilesA,
+            seq: seq.slice(),
+            remove: [a, WILD],
+            usesWild: true,
+            wildAs: b,
+            claimTile: discardTile
+          });
+        } else if (!hasA && hasB) {
+          // Use real `b` + WILD acting as `a`
+          var tilesB = seq.map(function(x) { return x === a ? WILD : x; });
+          wildOpts.push({
+            tiles: tilesB,
+            seq: seq.slice(),
+            remove: [b, WILD],
+            usesWild: true,
+            wildAs: a,
+            claimTile: discardTile
+          });
+        }
+      }
     }
-    // 2. [discard-1, discard, discard+1]
-    if (r >= 1 && r <= 7 && set[discardTile - 1] && set[discardTile + 1]) {
-      options.push([discardTile - 1, discardTile, discardTile + 1]);
-    }
-    // 3. [discard, discard+1, discard+2]
-    if (r <= 6 && set[discardTile + 1] && set[discardTile + 2]) {
-      options.push([discardTile, discardTile + 1, discardTile + 2]);
-    }
-    return options;
+
+    return normalOpts.concat(wildOpts);
   }
 
-  /* ================= Kong (杠) Search ================= */
+  /* ================= Peng (碰) Combinations (with 1 Wild "飞" support!) ================= */
+  /**
+   * Finds valid Peng option(s) for discardTile:
+   * - If player holds >= 2 real copies of discardTile -> Normal Peng [T, T, T] (keeping 飞 in hand is strictly better)
+   * - Else if player holds 1 real copy + >= 1 "飞" -> Wild Peng [T, T, 飞] (飞 acts as T)
+   * Note: Using 2 "飞" without a real copy is NOT allowed per rules.
+   */
+  function findPengOptions(hand, discardTile) {
+    if (!hand || discardTile < 0 || discardTile >= 34 || discardTile === WILD || isFlower(discardTile)) return [];
+    var realCount = 0;
+    var wildCount = 0;
+    for (var i = 0; i < hand.length; i++) {
+      if (hand[i] === discardTile) realCount++;
+      else if (hand[i] === WILD) wildCount++;
+    }
+    if (realCount >= 2) {
+      return [{
+        tiles: [discardTile, discardTile, discardTile],
+        remove: [discardTile, discardTile],
+        usesWild: false,
+        wildAs: null,
+        claimTile: discardTile
+      }];
+    }
+    if (realCount === 1 && wildCount >= 1) {
+      return [{
+        tiles: [discardTile, discardTile, WILD],
+        remove: [discardTile, WILD],
+        usesWild: true,
+        wildAs: discardTile,
+        claimTile: discardTile
+      }];
+    }
+    return [];
+  }
+
+  /* ================= Kong (杠) Search (4 Real Identical Tiles Only) ================= */
   function findKongs(player) {
     var o = countsOf(player.hand);
     var res = [];
-    // Concealed Kong (暗杠)
+    // Concealed Kong (暗杠): 4 real identical tiles
     for (var t = 0; t < 34; t++) {
       if (o.c[t] === 4) res.push({ kind: 'concealed', tile: t });
     }
-    // Added Kong (补杠)
+    // Added Kong (补杠): only on pure real Peng (not containing a wild!) + 4th real tile in hand
     for (var m = 0; m < player.melds.length; m++) {
-      if (player.melds[m].kind === 'pon' && o.c[player.melds[m].tiles[0]] >= 1) {
-        res.push({ kind: 'added', tile: player.melds[m].tiles[0] });
+      var md = player.melds[m];
+      if (md.kind === 'pon' && !md.usesWild && md.tiles && md.tiles.length === 3 &&
+          md.tiles[0] === md.tiles[1] && md.tiles[1] === md.tiles[2] && md.tiles[0] !== WILD &&
+          o.c[md.tiles[0]] >= 1) {
+        res.push({ kind: 'added', tile: md.tiles[0] });
       }
     }
     return res;
   }
 
-  /* ================= Master AI Heuristics (强力雀神AI：向听拆搭、有效进张、听牌最大化与防守算牌) ================= */
+  /* ================= Master AI Heuristics ================= */
   function liveLeftOf(tile, c, visibleCounts) {
-    var seen = (visibleCounts && visibleCounts[tile]) ? visibleCounts[tile] : (c ? (c[tile] || 0) : 0);
+    var seen = (visibleCounts && visibleCounts[tile] !== undefined) ? visibleCounts[tile] : (c ? (c[tile] || 0) : 0);
     return Math.max(0, 4 - seen);
   }
 
-  // Optimal recursive decomposition for a single 9-tile suit (万/条/筒)
   function evalSuitRecursive(s, idx, baseTile, fullCounts, visibleCounts) {
     while (idx < 9 && s[idx] === 0) idx++;
     if (idx >= 9) return 0;
@@ -604,7 +946,6 @@
     var n = s[idx];
     var absTile = baseTile + idx;
 
-    // 1. Complete Triplet (刻子 AAA)
     if (n >= 3) {
       s[idx] -= 3;
       var vTrip = 125 + evalSuitRecursive(s, idx, baseTile, fullCounts, visibleCounts);
@@ -612,7 +953,6 @@
       s[idx] += 3;
     }
 
-    // 2. Complete Sequence (顺子 ABC)
     if (idx <= 6 && s[idx + 1] > 0 && s[idx + 2] > 0) {
       s[idx]--; s[idx + 1]--; s[idx + 2]--;
       var vSeq = 122 + evalSuitRecursive(s, idx, baseTile, fullCounts, visibleCounts);
@@ -620,7 +960,6 @@
       s[idx]++; s[idx + 1]++; s[idx + 2]++;
     }
 
-    // 3. Pair / Kouzi (对子 AA)
     if (n >= 2) {
       var livePon = liveLeftOf(absTile, fullCounts, visibleCounts);
       s[idx] -= 2;
@@ -629,19 +968,15 @@
       s[idx] += 2;
     }
 
-    // 4. Two-tile adjacent protomeld (两面搭子 AB / 边张 12, 89)
     if (idx <= 7 && s[idx + 1] > 0) {
       var liveAdj = 0;
       var baseAdj = 12;
       if (idx >= 1 && idx <= 6) {
-        // Ryanmen (两面搭子, waits on idx-1 and idx+2)
         liveAdj = liveLeftOf(absTile - 1, fullCounts, visibleCounts) + liveLeftOf(absTile + 2, fullCounts, visibleCounts);
         baseAdj = 28;
       } else if (idx === 0) {
-        // Penchan 1-2 waiting on 3
         liveAdj = liveLeftOf(absTile + 2, fullCounts, visibleCounts);
       } else {
-        // Penchan 8-9 waiting on 7
         liveAdj = liveLeftOf(absTile - 1, fullCounts, visibleCounts);
       }
       var protVal = (liveAdj > 0) ? (baseAdj + liveAdj * 3.2) : 2;
@@ -651,7 +986,6 @@
       s[idx]++; s[idx + 1]++;
     }
 
-    // 5. Two-tile gap protomeld (嵌张搭子 AC, waiting on idx+1)
     if (idx <= 6 && s[idx + 2] > 0) {
       var liveGap = liveLeftOf(absTile + 1, fullCounts, visibleCounts);
       var gapVal = (liveGap > 0) ? (15 + liveGap * 2.8) : 2;
@@ -661,7 +995,6 @@
       s[idx]++; s[idx + 2]++;
     }
 
-    // 6. Treat 1 copy at idx as an isolated floating tile (孤张)
     var centerBonus = (idx >= 2 && idx <= 6) ? 4.5 : ((idx === 1 || idx === 7) ? 2.5 : 0.8);
     var liveSelf = liveLeftOf(absTile, fullCounts, visibleCounts);
     s[idx]--;
@@ -673,9 +1006,8 @@
   }
 
   function handValue(c, w, meldCount, visibleCounts) {
-    var v = (w || 0) * 118 + (meldCount || 0) * 125;
+    var v = (w || 0) * 124 + (meldCount || 0) * 125;
 
-    // Evaluate each of the 3 suits via exact decomposition
     for (var suit = 0; suit < 3; suit++) {
       var base = suit * 9;
       var sArr = [
@@ -686,7 +1018,6 @@
       v += evalSuitRecursive(sArr, 0, base, c, visibleCounts);
     }
 
-    // Evaluate Honor tiles (27..33: 东南西北中发白)
     for (var h = 27; h < 34; h++) {
       var nh = c[h];
       if (!nh) continue;
@@ -694,10 +1025,8 @@
       if (nh >= 3) {
         v += 126 + (nh - 3) * 15;
       } else if (nh === 2) {
-        // Live honor pair can easily be pon'd from any of 3 opponents!
         v += (liveH > 0) ? (48 + liveH * 7.5) : 28;
       } else {
-        // Single honor tile: if 2+ copies already visible on table, it is a dead honor
         if (liveH === 0) v -= 14;
         else if (liveH === 1) v -= 8;
         else if (liveH === 2) v += 0.5;
@@ -705,7 +1034,6 @@
       }
     }
 
-    // Seven Pairs (七对) potential bonus when closed hand (meldCount === 0)
     if (!meldCount) {
       var pairCount = 0;
       for (var t = 0; t < 34; t++) {
@@ -743,19 +1071,15 @@
     var adj = 0;
 
     if (tile >= 27 && tile < 34) {
-      // Honor tiles: discarding dead/mostly-seen honors is both efficient and safe
       if (seen >= 3) adj += 22;
       else if (seen === 2) adj += 14;
       else if (seen === 1) adj += 5;
       if (discardedSet[tile]) adj += 5;
     } else if (tile < 27) {
       var r = tile % 9;
-      if (r === 0 || r === 8) {
-        adj += 4; // Terminals 1 & 9 are safer against sequences
-      } else if (r === 1 || r === 7) {
-        adj += 1.5;
-      } else if (isLateOrDanger) {
-        // Middle tiles 3..7 are dangerous in late game if never discarded
+      if (r === 0 || r === 8) adj += 4;
+      else if (r === 1 || r === 7) adj += 1.5;
+      else if (isLateOrDanger) {
         if (discardedSet[tile]) adj += 6;
         else adj -= 7;
       }
@@ -765,13 +1089,11 @@
 
   function evaluate13TileHand(c13, w, meldCount, vis) {
     var baseVal = handValue(c13, w, meldCount, vis);
-    // 1-step Ukeire (有效进张数): count how many live draws significantly improve the hand
     var ukeireBonus = 0;
     for (var d = 0; d < 34; d++) {
       var rem = Math.max(0, 4 - (vis[d] || 0));
       if (rem <= 0) continue;
 
-      // Fast neighborhood filter so we only evaluate relevant draws
       var relevant = c13[d] > 0;
       if (!relevant && d < 27) {
         var r = d % 9;
@@ -801,11 +1123,15 @@
       ? ctx.forbiddenDiscard
       : player.forbiddenDiscard;
 
+    // Deadlock guard: if all non-wild tiles equal forbidden, lift forbidden for choice
+    var nonWildTiles = hand.filter(function(x) { return x !== WILD; });
+    var hasNonForbidden = nonWildTiles.some(function(x) { return x !== forbidden; });
+    var effForbidden = hasNonForbidden ? forbidden : null;
+
     var o = countsOf(hand);
     var vis = buildEffectiveVisible(o.c, ctx);
 
-    // Priority 1: Check if any legal discard puts the bot into Ting (听牌)!
-    // If multiple discards reach Ting, pick the one with the most remaining winning tiles (最宽听口)!
+    // Priority 1: Reach Ting with widest live waits
     var tingMap = analyzeTing(hand, meldCount, vis);
     var bestTingTile = null;
     var bestTingScore = -1e9;
@@ -813,7 +1139,7 @@
     for (var k = 0; k < tingKeys.length; k++) {
       if (tingKeys[k] === 'current') continue;
       var dTile = parseInt(tingKeys[k], 10);
-      if (isNaN(dTile) || dTile === WILD || dTile === forbidden) continue;
+      if (isNaN(dTile) || dTile === WILD || dTile === effForbidden) continue;
       var waits = tingMap[dTile] || [];
       var totalRem = 0;
       for (var wIdx = 0; wIdx < waits.length; wIdx++) {
@@ -829,13 +1155,12 @@
       return bestTingTile;
     }
 
-    // Priority 2: Maximize 13-tile structure + 1-step Ukeire (有效进张) + Tactical Safety
+    // Priority 2: Maximize 13-tile structure + 1-step Ukeire + Safety (NEVER discard WILD)
     var best = null, bestScore = -1e9;
     var seen = {};
-
     for (var i = 0; i < hand.length; i++) {
       var t = hand[i];
-      if (t === WILD || t === forbidden || seen[t]) continue;
+      if (t === WILD || t === effForbidden || seen[t]) continue;
       seen[t] = 1;
 
       var c = o.c.slice();
@@ -851,13 +1176,15 @@
     }
 
     if (best === null) {
-      var fallback = hand.filter(function(x) { return x !== forbidden && x !== WILD; });
-      best = fallback.length > 0 ? fallback[fallback.length - 1] : hand[hand.length - 1];
+      var fallback = nonWildTiles.filter(function(x) { return x !== effForbidden; });
+      if (fallback.length > 0) best = fallback[fallback.length - 1];
+      else if (nonWildTiles.length > 0) best = nonWildTiles[nonWildTiles.length - 1];
+      else best = hand[hand.length - 1];
     }
     return best;
   }
 
-  // Smart AI decision for Claims (胡 > 杠 > 碰 > 吃 > 过)
+  // Smart AI decision for Claims (胡 > 杠 > 碰 > 吃 > 过) including Wild Peng & Wild Chi awareness
   function aiDecideClaim(player, options, ctx) {
     if (!options) return { act: 'pass' };
     if (options.canHu) {
@@ -869,22 +1196,19 @@
     var o = countsOf(hand);
     var vis = buildEffectiveVisible(o.c, ctx);
 
-    // Check current 13-tile hand Ting status & baseline score
     var curTing = analyzeTing(hand, meldCount, vis);
     var curWaits = curTing['current'] || [];
     var curTingRem = 0;
     for (var cw = 0; cw < curWaits.length; cw++) curTingRem += curWaits[cw].remaining;
     var curScore = evaluate13TileHand(o.c.slice(), o.w, meldCount, vis);
 
-    // 1. Evaluate Gang (明杠): immediate +6 points bonus + replacement draw
+    // 1. Evaluate Gang (明杠)
     if (options.canGang) {
-      // Only skip Ming Kong if already in a wide Ting (>= 4 live winning tiles) that would be broken
       if (curTingRem < 4) {
         return { act: 'gang' };
       }
     }
 
-    // Helper to simulate claiming (removing removeTiles from hand, incrementing meldCount, and discarding best tile)
     function simulateClaimAfter(removeTiles, forbiddenTile) {
       var simHand = hand.slice();
       for (var r = 0; r < removeTiles.length; r++) {
@@ -916,48 +1240,60 @@
       };
     }
 
-    // 2. Evaluate Peng (碰)
+    // 2. Evaluate Peng (碰 — normal or wild)
     if (options.canPeng) {
-      var pengRes = simulateClaimAfter([options.tile, options.tile], null);
-      if (curTingRem > 0) {
-        // Already in Ting: only Peng if it widens our Ting wait
-        if (pengRes.tingRem > curTingRem) {
-          return { act: 'peng' };
-        }
-      } else {
-        // Not in Ting: Peng if it puts us into Ting OR improves hand value significantly
-        if (pengRes.tingRem > 0 || pengRes.score >= curScore + 12) {
-          return { act: 'peng' };
+      var pengOpts = findPengOptions(hand, options.tile);
+      if (pengOpts.length > 0) {
+        var pOpt = pengOpts[0];
+        var pengRes = simulateClaimAfter(pOpt.remove, null);
+        if (pOpt.usesWild) {
+          // Only spend a precious 飞 on Peng if it puts bot into strong Ting!
+          if (curTingRem === 0 && pengRes.tingRem >= 4) {
+            return { act: 'peng', meld: pOpt };
+          }
+          if (curTingRem > 0 && pengRes.tingRem >= curTingRem + 4) {
+            return { act: 'peng', meld: pOpt };
+          }
+        } else {
+          if (curTingRem > 0) {
+            if (pengRes.tingRem > curTingRem) return { act: 'peng', meld: pOpt };
+          } else {
+            if (pengRes.tingRem > 0 || pengRes.score >= curScore + 12) return { act: 'peng', meld: pOpt };
+          }
         }
       }
     }
 
-    // 3. Evaluate Chi (吃) — test ALL legal Chi combinations and pick the strongest one
+    // 3. Evaluate Chi (吃 — normal or wild)
     if (options.canChi) {
       var chiOpts = findChiOptions(hand, options.tile);
-      var bestChiMeld = null;
+      var bestChiOpt = null;
       var bestChiRes = null;
       for (var m = 0; m < chiOpts.length; m++) {
-        var meld = chiOpts[m];
-        var toRem = meld.slice();
-        var ti = toRem.indexOf(options.tile);
-        if (ti >= 0) toRem.splice(ti, 1);
-        var res = simulateClaimAfter(toRem, options.tile);
-        var metric = res.tingRem * 150 + res.score;
-        var bestMetric = bestChiRes ? (bestChiRes.tingRem * 150 + bestChiRes.score) : -1e9;
+        var opt = chiOpts[m];
+        var res = simulateClaimAfter(opt.remove, options.tile);
+        // Penalize spending a wild unless entering strong Ting
+        var wildPenalty = opt.usesWild ? 75 : 0;
+        var metric = res.tingRem * 150 + res.score - wildPenalty;
+        var bestMetric = bestChiRes ? (bestChiRes.tingRem * 150 + bestChiRes.score - (bestChiOpt.usesWild ? 75 : 0)) : -1e9;
         if (metric > bestMetric) {
           bestChiRes = res;
-          bestChiMeld = meld;
+          bestChiOpt = opt;
         }
       }
-      if (bestChiMeld && bestChiRes) {
-        if (curTingRem > 0) {
-          if (bestChiRes.tingRem > curTingRem + 1) {
-            return { act: 'chi', meld: bestChiMeld };
+      if (bestChiOpt && bestChiRes) {
+        if (bestChiOpt.usesWild) {
+          if (curTingRem === 0 && bestChiRes.tingRem >= 4) {
+            return { act: 'chi', meld: bestChiOpt };
+          }
+          if (curTingRem > 0 && bestChiRes.tingRem >= curTingRem + 4) {
+            return { act: 'chi', meld: bestChiOpt };
           }
         } else {
-          if (bestChiRes.tingRem > 0 || bestChiRes.score >= curScore + 15) {
-            return { act: 'chi', meld: bestChiMeld };
+          if (curTingRem > 0) {
+            if (bestChiRes.tingRem > curTingRem + 1) return { act: 'chi', meld: bestChiOpt };
+          } else {
+            if (bestChiRes.tingRem > 0 || bestChiRes.score >= curScore + 15) return { act: 'chi', meld: bestChiOpt };
           }
         }
       }
@@ -973,20 +1309,25 @@
     WINDS: WINDS,
     BOT_NAMES: BOT_NAMES,
     CN_NUM: CN_NUM,
+    YAOJIU: YAOJIU,
     isFlower: isFlower,
     isWild: isWild,
     isHonor: isHonor,
     isSuit: isSuit,
     tileName: tileName,
+    tileShortName: tileShortName,
     tileSuit: tileSuit,
     faceSVG: faceSVG,
     tileHTML: tileHTML,
     backHTML: backHTML,
     countsOf: countsOf,
+    hasFourWilds: hasFourWilds,
     canWinHand: canWinHand,
     canWinWithTile: canWinWithTile,
+    analyzeWinPatterns: analyzeWinPatterns,
     analyzeTing: analyzeTing,
     findChiOptions: findChiOptions,
+    findPengOptions: findPengOptions,
     findKongs: findKongs,
     aiChooseDiscard: aiChooseDiscard,
     aiDecideClaim: aiDecideClaim
