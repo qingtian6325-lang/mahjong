@@ -8,14 +8,17 @@ import '../theme/parlor_theme.dart';
 /// and particle burst (gold sparks for Chi/Peng/Gang, tumbling gold coins & festive confetti for Hu/Zimo/Tianhu).
 class VfxOverlay extends StatefulWidget {
   final VfxEvent? event;
+  final void Function(int id)? onCompleted;
 
-  const VfxOverlay({super.key, required this.event});
+  const VfxOverlay({super.key, required this.event, this.onCompleted});
 
   @override
   State<VfxOverlay> createState() => _VfxOverlayState();
 }
 
 class _VfxOverlayState extends State<VfxOverlay> with SingleTickerProviderStateMixin {
+  static final Expando<bool> _playedEvents = Expando<bool>('vfxPlayed');
+
   late final AnimationController _ctrl;
   VfxEvent? _current;
   List<_VfxParticle> _particles = const [];
@@ -25,7 +28,15 @@ class _VfxOverlayState extends State<VfxOverlay> with SingleTickerProviderStateM
   void initState() {
     super.initState();
     _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1450));
-    if (widget.event != null) {
+    _ctrl.addStatusListener((status) {
+      if (status == AnimationStatus.completed && _current != null) {
+        final finishedId = _current!.id;
+        _current = null;
+        if (mounted) setState(() {});
+        widget.onCompleted?.call(finishedId);
+      }
+    });
+    if (widget.event != null && _playedEvents[widget.event!] != true) {
       _play(widget.event!);
     }
   }
@@ -33,12 +44,21 @@ class _VfxOverlayState extends State<VfxOverlay> with SingleTickerProviderStateM
   @override
   void didUpdateWidget(covariant VfxOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.event != null && widget.event!.id != _current?.id) {
-      _play(widget.event!);
+    final ev = widget.event;
+    if (ev == null) {
+      if (_current != null) {
+        _ctrl.stop();
+        _current = null;
+      }
+      return;
+    }
+    if (ev != _current && _playedEvents[ev] != true) {
+      _play(ev);
     }
   }
 
   void _play(VfxEvent ev) {
+    _playedEvents[ev] = true;
     _current = ev;
     final isGrand = ev.kind == 'hu' || ev.kind == 'zimo' || ev.kind == 'tianhu';
     final count = isGrand ? 68 : 28;

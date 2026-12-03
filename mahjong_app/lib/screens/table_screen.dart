@@ -161,6 +161,7 @@ class TableScreen extends StatelessWidget {
           // 3. Reconnect Warning Pill
           if (c.reconnectBanner != null)
             Positioned(
+              key: const ValueKey('reconnect_banner'),
               top: 44,
               left: 0,
               right: 0,
@@ -183,6 +184,7 @@ class TableScreen extends StatelessWidget {
           // 4. Non-Overlapping Upper-Left Toast Banner
           if (c.toastText != null)
             Positioned(
+              key: const ValueKey('toast_banner'),
               top: 44,
               left: 14,
               child: IgnorePointer(
@@ -205,14 +207,23 @@ class TableScreen extends StatelessWidget {
               ),
             ),
 
-          // 5. 60FPS Ink-Gold Calligraphy & Particle VFX Overlay
-          Positioned.fill(child: VfxOverlay(event: c.activeVfx)),
+          // 5. 60FPS Ink-Gold Calligraphy & Particle VFX Overlay (stable key prevents remount!)
+          Positioned.fill(
+            key: const ValueKey('vfx_overlay_layer'),
+            child: VfxOverlay(
+              key: const ValueKey('vfx_overlay'),
+              event: c.activeVfx,
+              onCompleted: c.clearVfx,
+            ),
+          ),
 
           // 6. Online Room Lobby Modal
-          if (c.showLobbyDialog) OnlineLobbyOverlay(controller: c),
+          if (c.showLobbyDialog)
+            OnlineLobbyOverlay(key: const ValueKey('online_lobby_overlay'), controller: c),
 
           // 7. Full Settlement Reveal Modal
-          if (c.showSettlementDialog) SettlementOverlay(controller: c),
+          if (c.showSettlementDialog)
+            SettlementOverlay(key: const ValueKey('settlement_overlay'), controller: c),
         ],
       ),
     );

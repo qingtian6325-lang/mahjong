@@ -194,6 +194,7 @@ class GameController extends ChangeNotifier {
   final Map<int, Timer> _bubbleTimers = {};
   VfxEvent? activeVfx;
   int _vfxSeq = 0;
+  Timer? _vfxClearTimer;
 
   // Timer
   int timerRemaining = turnTimeLimit;
@@ -414,8 +415,25 @@ class GameController extends ChangeNotifier {
   }
 
   void triggerVfx(String title, String sub, String kind) {
-    activeVfx = VfxEvent(id: ++_vfxSeq, title: title, sub: sub, kind: kind);
+    final ev = VfxEvent(id: ++_vfxSeq, title: title, sub: sub, kind: kind);
+    activeVfx = ev;
+    _vfxClearTimer?.cancel();
+    final isGrand = kind == 'hu' || kind == 'zimo' || kind == 'tianhu';
+    _vfxClearTimer = Timer(Duration(milliseconds: isGrand ? 1850 : 1300), () {
+      if (activeVfx?.id == ev.id) {
+        activeVfx = null;
+        if (!_disposed) notifyListeners();
+      }
+    });
     notifyListeners();
+  }
+
+  void clearVfx(int id) {
+    if (activeVfx?.id == id) {
+      _vfxClearTimer?.cancel();
+      activeVfx = null;
+      if (!_disposed) notifyListeners();
+    }
   }
 
   void _emitEvent(String type, int seat, [Map<String, dynamic>? extra]) {
@@ -533,6 +551,8 @@ class GameController extends ChangeNotifier {
     chiChoiceOptions = null;
     kongChoiceOptions = null;
     turnPromptText = null;
+    _vfxClearTimer?.cancel();
+    activeVfx = null;
 
     players = _spec
         .map((sp) => PlayerState(
@@ -593,6 +613,8 @@ class GameController extends ChangeNotifier {
   void returnToTitle() {
     audio.playButton();
     _stopTurnTimer();
+    _vfxClearTimer?.cancel();
+    activeVfx = null;
     _clearHostPending();
     gen++;
     if (mode != GameMode.single) {
@@ -752,6 +774,11 @@ class GameController extends ChangeNotifier {
     }
 
     _removeFromHand(p, dTile, 1);
+    for (final pl in players) {
+      for (final md in pl.melds) {
+        md.isNew = false;
+      }
+    }
     p.lastDrawn = null;
     p.hand.sort();
     p.discards.add(DiscardEntry(tile: dTile));
@@ -2037,6 +2064,7 @@ class GameController extends ChangeNotifier {
     _disposed = true;
     _stopTurnTimer();
     _settlementTimer?.cancel();
+    _vfxClearTimer?.cancel();
     _toastTimer?.cancel();
     _syncTimer?.cancel();
     for (final t in _bubbleTimers.values) {

@@ -70,7 +70,7 @@ void main() {
     expect(find.text('打 麻 将'), findsOneWidget);
     expect(find.text('开始单人对局'), findsOneWidget);
     expect(find.text('好友联机对战'), findsOneWidget);
-    expect(find.text('v4.3.0 Native'), findsOneWidget);
+    expect(find.text('v4.3.1 Native'), findsOneWidget);
 
     // Simulate SideStore update discovery -> glowing update pill appears cleanly!
     ctrl.availableUpdate = const AppUpdateInfo(
@@ -199,6 +199,69 @@ void main() {
 
     expect(find.textContaining('四飞天胡'), findsWidgets);
     expect(find.text('再来一局'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Chi/Peng/Gang VFX plays once and NEVER replays when toasts or banners toggle', (tester) async {
+    final ctrl = GameController();
+    addTearDown(ctrl.dispose);
+
+    await pumpViewport(tester, ctrl, const Size(844, 390));
+    ctrl.startSinglePlayer();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // 1. Trigger Chi VFX -> should appear cleanly while animating
+    ctrl.triggerVfx('吃', '飞代2万', 'chi');
+    final playedChiEvent = ctrl.activeVfx!;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('吃'), findsOneWidget);
+    expect(find.text('飞代2万'), findsOneWidget);
+
+    // 2. Let the 1150ms Chi animation finish -> must auto-clear both UI and controller state
+    await tester.pump(const Duration(milliseconds: 1050));
+    await tester.pump();
+    expect(find.text('吃'), findsNothing);
+    expect(ctrl.activeVfx, isNull);
+
+    // 3. Repeatedly toggle toastText & reconnectBanner (the exact sequence that used to remount VfxOverlay on every discard!)
+    for (var i = 0; i < 4; i++) {
+      ctrl.toastText = '雀神阿强 打出【${i + 1}万】';
+      ctrl.notifyListeners();
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(find.text('吃'), findsNothing, reason: 'Chi VFX replayed when toast appeared (iter $i)');
+
+      ctrl.reconnectBanner = i.isEven ? '网络重连中...' : null;
+      ctrl.notifyListeners();
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(find.text('吃'), findsNothing, reason: 'Chi VFX replayed when reconnectBanner toggled (iter $i)');
+
+      ctrl.toastText = null;
+      ctrl.notifyListeners();
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(find.text('吃'), findsNothing, reason: 'Chi VFX replayed when toast dismissed (iter $i)');
+    }
+    ctrl.reconnectBanner = null;
+    ctrl.notifyListeners();
+    await tester.pump();
+
+    // 4. Even if the exact same completed VfxEvent object were re-fed, Expando dedup prevents replay
+    ctrl.activeVfx = playedChiEvent;
+    ctrl.toastText = '模拟旧事件残留';
+    ctrl.notifyListeners();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('吃'), findsNothing);
+
+    // 5. A genuinely new VFX event ('碰') MUST still play normally once and clear cleanly
+    ctrl.triggerVfx('碰', '碰五万', 'peng');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('碰'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 1050));
+    await tester.pump();
+    expect(find.text('碰'), findsNothing);
+    expect(ctrl.activeVfx, isNull);
     expect(tester.takeException(), isNull);
   });
 }
