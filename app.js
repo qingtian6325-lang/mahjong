@@ -1,5 +1,5 @@
 /**
- * Mahjong Master v4.3.1 - Main Controller, Game State Machine, VFX Particle System & Multiplayer Sync
+ * Mahjong Master v4.3.2 - Main Controller, Game State Machine, VFX Particle System & Multiplayer Sync
  * Supports 4-Player Mahjong with Wild "飞" Chi/Peng/Hu, Opening 四飞天胡, 13 Orphans, 7 Pairs,
  * Strict Forbidden Wild Discard, Winning Pattern Announcements, and Full Host-Guest Event Sync.
  */
@@ -10,7 +10,7 @@
   var Audio = window.MahjongAudio;
   var Network = window.MahjongNetwork;
 
-  var APP_VERSION = '4.3.1';
+  var APP_VERSION = '4.3.2';
   var MODE = 'single'; // 'single' | 'host' | 'guest'
   var ME = 0;          // absolute seat (0..3)
   var VIEW = 0;        // view rotation (ME is at screen bottom)
@@ -37,6 +37,15 @@
   var guestMyHand = [];
   var guestMyDrawn = null;
   var guestLastEventSeq = 0;
+  var guestLastTurnWid = -1;
+  var guestLastClaimWid = -1;
+
+  // Incremental DOM render memoization & async Ting timer (eliminates full-table SVG rebuild stutter)
+  var renderCache = {};
+  var tingCalcTimer = null;
+  function resetRenderCache() {
+    renderCache = {};
+  }
 
   /* ================= Canvas Particle Celebration Engine ================= */
   var VFXParticles = (function() {
@@ -558,6 +567,7 @@
     }
 
     Audio.playShuffle();
+    resetRenderCache();
     showToast('第 ' + S.round + ' 局开始 · ' + S.players[S.dealer].name + ' 坐庄');
     render();
     setTimeout(function() { if (S) S.dealAnimActive = false; }, 650);
@@ -1394,6 +1404,10 @@
     }
 
     startTurnTimer(S.current);
+    if (S.players && S.players.length === 4 && !snap.over) {
+      hideModal('modalLobby');
+      hideModal('modalModeSelect');
+    }
     render();
 
     if (snap.over && !document.getElementById('modalSettle').classList.contains('show')) {
@@ -1431,6 +1445,10 @@
 
   function onGuestTurnReceived(payload) {
     if (!S || MODE !== 'guest') return;
+    if (payload && typeof payload.wid === 'number') {
+      if (payload.wid === guestLastTurnWid) return;
+      guestLastTurnWid = payload.wid;
+    }
 
     var mePlayer = S.players[ME];
     if (payload.isOpeningFourWilds) {
@@ -1490,6 +1508,10 @@
 
   function onGuestClaimReceived(payload) {
     if (!S || MODE !== 'guest') return;
+    if (payload && typeof payload.wid === 'number') {
+      if (payload.wid === guestLastClaimWid) return;
+      guestLastClaimWid = payload.wid;
+    }
 
     renderActionBar({
       canHu: payload.canHu,
@@ -1757,9 +1779,21 @@
 
   /* ================= Ting Assistant & Public Table Context ================= */
   function updateTingAssistant(player) {
-    var visibleCounts = getVisibleTileCounts(ME);
-    S.tingMap = Engine.analyzeTing(player.hand, player.melds.length, visibleCounts);
-    renderHandTingBadges();
+    if (tingCalcTimer) {
+      clearTimeout(tingCalcTimer);
+      tingCalcTimer = null;
+    }
+    if (!S || !player) return;
+    var snapGen = S.gen;
+    var handCopy = player.hand.slice();
+    var meldLen = player.melds.length;
+    tingCalcTimer = setTimeout(function() {
+      tingCalcTimer = null;
+      if (!S || S.gen !== snapGen || !S.players[ME]) return;
+      var visibleCounts = getVisibleTileCounts(ME);
+      S.tingMap = Engine.analyzeTing(handCopy, meldLen, visibleCounts);
+      renderHandTingBadges();
+    }, 16);
   }
 
   function getVisibleTileCounts(observerSeat) {
@@ -2174,71 +2208,206 @@
     renderHumanHand(S.players[ME]);
   }
 
+  function buildDiscardTileHTML(d, isLast) {
+    var t = (typeof d === 'object' && d !== null) ? d.tile : d;
+    var isClaimed = (typeof d === 'object' && d !== null) && d.claimed;
+    var claimType = (isClaimed && d.claimType) ? d.claimType : '';
+
+    var extra = '';
+    if (isLast && !isClaimed) extra += 'last-discard ';
+    if (isClaimed) extra += 'claimed-pool-tile ';
+
+    var claimOverlay = '';
+    if (isClaimed) {
+      var claimLabel = (claimType === 'peng' ? '碰' : (claimType === 'chi' ? '吃' : '杠'));
+      claimOverlay = '<span class="claimed-badge">' + claimLabel + '</span>';
+    }
+    return Engine.tileHTML(t, extra.trim(), claimOverlay ? { overlayHtml: claimOverlay } : null);
+  }
+
   function renderDiscardPool(pos, discards) {
     var prefix = (pos === 0 ? 'bottom' : (pos === 1 ? 'right' : (pos === 2 ? 'top' : 'left')));
     var poolEl = document.getElementById('discardPool_' + prefix);
     if (!poolEl) return;
 
-    var html = '';
-    discards.forEach(function(d, idx) {
+    var absSeat = absSeatAt(pos);
+    var lastSeat = S.lastDiscard ? S.lastDiscard.seat : -1;
+    var lastTile = S.lastDiscard ? S.lastDiscard.tile : -1;
+
+    var parts = new Array(discards.length);
+    for (var i = 0; i < discards.length; i++) {
+      var d = discards[i];
       var t = (typeof d === 'object' && d !== null) ? d.tile : d;
-      var isClaimed = (typeof d === 'object' && d !== null) && d.claimed;
-      var claimType = (isClaimed && d.claimType) ? d.claimType : '';
-      var isLast = (S.lastDiscard && S.lastDiscard.tile === t && idx === discards.length - 1 && absSeatAt(pos) === S.lastDiscard.seat);
+      var cl = (typeof d === 'object' && d !== null && d.claimed) ? (d.claimType || '1') : '';
+      var isL = (lastSeat === absSeat && lastTile === t && i === discards.length - 1 && !cl);
+      parts[i] = t + ':' + cl + (isL ? '*' : '');
+    }
+    var sig = parts.join(',');
+    var baseSig = parts.join(',').replace(/\*$/, '');
+    var cacheKey = 'pool_' + prefix;
+    var prev = renderCache[cacheKey];
+    if (prev && prev.sig === sig) return;
 
-      var extra = '';
-      if (isLast && !isClaimed) extra += 'last-discard ';
-      if (isClaimed) extra += 'claimed-pool-tile ';
+    // Fast path 1: 1 new tile appended to end -> append ONLY 1 DOM node (zero full-pool SVG rebuild!)
+    if (prev && discards.length === prev.len + 1 && prev.baseSig === parts.slice(0, prev.len).join(',').replace(/\*$/, '')) {
+      var oldLast = poolEl.querySelector('.mj-tile.last-discard');
+      if (oldLast) oldLast.classList.remove('last-discard');
+      var newD = discards[discards.length - 1];
+      var newT = (typeof newD === 'object' && newD !== null) ? newD.tile : newD;
+      var newIsLast = (lastSeat === absSeat && lastTile === newT);
+      poolEl.insertAdjacentHTML('beforeend', buildDiscardTileHTML(newD, newIsLast));
+      renderCache[cacheKey] = { sig: sig, len: discards.length, baseSig: baseSig };
+      return;
+    }
 
-      var claimOverlay = '';
-      if (isClaimed) {
-        var claimLabel = (claimType === 'peng' ? '碰' : (claimType === 'chi' ? '吃' : '杠'));
-        claimOverlay = '<span class="claimed-badge">' + claimLabel + '</span>';
+    // Fast path 2: only the last-discard highlight toggled (another seat discarded next)
+    if (prev && discards.length === prev.len && prev.baseSig === baseSig) {
+      var prevLast = poolEl.querySelector('.mj-tile.last-discard');
+      if (prevLast) prevLast.classList.remove('last-discard');
+      var lastEl = poolEl.lastElementChild;
+      if (lastEl && parts.length > 0 && parts[parts.length - 1].slice(-1) === '*') {
+        lastEl.classList.add('last-discard');
       }
-      html += Engine.tileHTML(t, extra.trim(), claimOverlay ? { overlayHtml: claimOverlay } : null);
-    });
+      renderCache[cacheKey] = { sig: sig, len: discards.length, baseSig: baseSig };
+      return;
+    }
+
+    // Full rebuild only when a tile was claimed/changed or a new round began
+    var html = '';
+    for (var j = 0; j < discards.length; j++) {
+      var dj = discards[j];
+      var tj = (typeof dj === 'object' && dj !== null) ? dj.tile : dj;
+      var isLastJ = (lastSeat === absSeat && lastTile === tj && j === discards.length - 1);
+      html += buildDiscardTileHTML(dj, isLastJ);
+    }
     poolEl.innerHTML = html;
+    renderCache[cacheKey] = { sig: sig, len: discards.length, baseSig: baseSig };
+  }
+
+  function meldsSignature(meldList) {
+    if (!meldList || !meldList.length) return '';
+    return meldList.map(function(m) {
+      return m.kind + ':' + (m.tiles ? m.tiles.join('.') : '') + ':' + (m.wildAs != null ? m.wildAs : '') + ':' + (m.isNew ? '1' : '0');
+    }).join('|');
   }
 
   function renderOpponentHand(prefix, player) {
     var backsEl = document.getElementById('oppHand_' + prefix);
     if (backsEl) {
       var count = player.hand.length;
-      var html = '';
-      for (var i = 0; i < count; i++) html += Engine.backHTML();
-      backsEl.innerHTML = html;
+      var backKey = 'oppHand_' + prefix;
+      if (renderCache[backKey] !== count) {
+        renderCache[backKey] = count;
+        var html = '';
+        for (var i = 0; i < count; i++) html += Engine.backHTML();
+        backsEl.innerHTML = html;
+      }
     }
 
     var meldsEl = document.getElementById('oppMelds_' + prefix);
     if (meldsEl) {
-      var meldHTML = '';
       var meldList = player.melds || [];
-      if (meldList.length > 0) {
-        var totalTiles = 0, pCount = 0, cCount = 0, gCount = 0;
+      var mSig = meldsSignature(meldList);
+      var mKey = 'oppMelds_' + prefix;
+      if (renderCache[mKey] !== mSig) {
+        var meldHTML = '';
+        if (meldList.length > 0) {
+          var totalTiles = 0, pCount = 0, cCount = 0, gCount = 0;
+          meldList.forEach(function(m) {
+            totalTiles += m.tiles.length;
+            if (m.kind === 'pon') pCount++;
+            else if (m.kind === 'chi') cCount++;
+            else if (m.kind === 'kong' || m.kind === 'concealed') gCount++;
+          });
+          var summary = [];
+          if (pCount > 0) summary.push('碰×' + pCount);
+          if (cCount > 0) summary.push('吃×' + cCount);
+          if (gCount > 0) summary.push('杠×' + gCount);
+          meldHTML += '<span class="melds-counter-pill opp">' + summary.join(' ') + ' · 共' + totalTiles + '张</span>';
+        }
         meldList.forEach(function(m) {
-          totalTiles += m.tiles.length;
-          if (m.kind === 'pon') pCount++;
-          else if (m.kind === 'chi') cCount++;
-          else if (m.kind === 'kong' || m.kind === 'concealed') gCount++;
+          meldHTML += renderMeldGroupHTML(m, false);
         });
-        var summary = [];
-        if (pCount > 0) summary.push('碰×' + pCount);
-        if (cCount > 0) summary.push('吃×' + cCount);
-        if (gCount > 0) summary.push('杠×' + gCount);
-        meldHTML += '<span class="melds-counter-pill opp">' + summary.join(' ') + ' · 共' + totalTiles + '张</span>';
+        meldsEl.innerHTML = meldHTML;
+        renderCache[mKey] = meldsSignature(meldList);
       }
-      meldList.forEach(function(m) {
-        meldHTML += renderMeldGroupHTML(m, false);
-      });
-      meldsEl.innerHTML = meldHTML;
     }
 
     var flowersEl = document.getElementById('oppFlowers_' + prefix);
     if (flowersEl) {
-      var flowerHTML = '';
-      (player.flowers || []).forEach(function(f) { flowerHTML += Engine.tileHTML(f); });
-      flowersEl.innerHTML = flowerHTML;
+      var flList = player.flowers || [];
+      var fSig = flList.join(',');
+      var fKey = 'oppFlowers_' + prefix;
+      if (renderCache[fKey] !== fSig) {
+        renderCache[fKey] = fSig;
+        var flowerHTML = '';
+        flList.forEach(function(f) { flowerHTML += Engine.tileHTML(f); });
+        flowersEl.innerHTML = flowerHTML;
+      }
     }
+  }
+
+  function bindDiscardPillClick(pEl, player) {
+    pEl.addEventListener('click', function(e) {
+      e.stopPropagation();
+      var dt = parseInt(pEl.getAttribute('data-discard'), 10);
+      if (dt === Engine.WILD) {
+        Audio.playForbidden();
+        showToast('✨「飛」为万能牌，禁止打出！');
+        return;
+      }
+      if (player && player.forbiddenDiscard !== null && player.forbiddenDiscard !== undefined && dt === player.forbiddenDiscard) {
+        Audio.playForbidden();
+        showToast('⚠️ 吃牌禁打同张：本回合不能打出刚吃的【' + Engine.tileName(dt) + '】！');
+        return;
+      }
+      if (S && S.pendingDiscardResolve) {
+        var res = S.pendingDiscardResolve;
+        S.selectedHandIndex = -1;
+        S.selectedTile = null;
+        hideTingTooltip();
+        clearHighlightMatchingTiles();
+        res(dt);
+      }
+    });
+  }
+
+  // Zero-rebuild tile selection update: toggles .selected & moves pill in 0ms without touching any SVG DOM!
+  function updateHumanSelectionUI() {
+    if (!S || !S.players[ME]) return;
+    var player = S.players[ME];
+    var handRow = document.getElementById('humanHandRow');
+    if (!handRow) return;
+
+    var canDiscardNow = (S.current === ME && !!S.pendingDiscardResolve);
+    var tileEls = handRow.querySelectorAll('.mj-tile');
+    tileEls.forEach(function(el) {
+      var idx = parseInt(el.getAttribute('data-index'), 10);
+      var t = parseInt(el.getAttribute('data-tile'), 10);
+      var isSel = (S.selectedHandIndex === idx);
+      el.classList.toggle('selected', isSel);
+
+      var oldPill = el.querySelector('.discard-tap-pill, .wild-lock-pill');
+      if (oldPill) oldPill.remove();
+
+      if (isSel && canDiscardNow) {
+        var isWildTile = (t === Engine.WILD);
+        var isForbidden = (player.forbiddenDiscard !== null && player.forbiddenDiscard !== undefined && t === player.forbiddenDiscard);
+        if (isWildTile) {
+          var lockEl = document.createElement('div');
+          lockEl.className = 'wild-lock-pill';
+          lockEl.textContent = '✨ 万能牌不可打出';
+          el.appendChild(lockEl);
+        } else if (!isForbidden) {
+          var pillEl = document.createElement('div');
+          pillEl.className = 'discard-tap-pill';
+          pillEl.setAttribute('data-discard', String(t));
+          pillEl.textContent = '出牌 ⬆';
+          bindDiscardPillClick(pillEl, player);
+          el.appendChild(pillEl);
+        }
+      }
+    });
   }
 
   function renderHumanHand(player) {
@@ -2246,107 +2415,106 @@
     var handRow = document.getElementById('humanHandRow');
     if (!handRow) return;
 
-    var html = '';
-    player.hand.forEach(function(t, i) {
-      var isSelected = (S.selectedHandIndex === i);
-      var isDrawn = (player.lastDrawn === t && i === player.hand.length - 1);
-      var isWildTile = (t === Engine.WILD);
-      var isForbidden = (player.forbiddenDiscard !== null && player.forbiddenDiscard !== undefined && t === player.forbiddenDiscard);
-      var extra = (isSelected ? 'selected ' : '') +
-        (isDrawn ? 'drawn-tile ' : '') +
-        (isForbidden ? 'forbidden-discard ' : '') +
-        (S.dealAnimActive ? 'deal-anim ' : '');
+    var handSig = player.hand.join(',') +
+      '|d:' + (player.lastDrawn != null ? player.lastDrawn : '') +
+      '|f:' + (player.forbiddenDiscard != null ? player.forbiddenDiscard : '') +
+      '|a:' + (S.dealAnimActive ? '1' : '0');
 
-      var pillHtml = '';
-      if (isSelected && S.current === ME && S.pendingDiscardResolve) {
-        if (isWildTile) {
-          pillHtml = '<div class="wild-lock-pill">✨ 万能牌不可打出</div>';
-        } else if (!isForbidden) {
-          pillHtml = '<div class="discard-tap-pill" data-discard="' + t + '">出牌 ⬆</div>';
+    if (renderCache.humanHand === handSig) {
+      // Hand tiles unchanged -> sync selection state & pills in 0ms without re-parsing SVGs!
+      updateHumanSelectionUI();
+    } else {
+      renderCache.humanHand = handSig;
+      var html = '';
+      player.hand.forEach(function(t, i) {
+        var isSelected = (S.selectedHandIndex === i);
+        var isDrawn = (player.lastDrawn === t && i === player.hand.length - 1);
+        var isWildTile = (t === Engine.WILD);
+        var isForbidden = (player.forbiddenDiscard !== null && player.forbiddenDiscard !== undefined && t === player.forbiddenDiscard);
+        var extra = (isSelected ? 'selected ' : '') +
+          (isDrawn ? 'drawn-tile ' : '') +
+          (isForbidden ? 'forbidden-discard ' : '') +
+          (S.dealAnimActive ? 'deal-anim ' : '');
+
+        var pillHtml = '';
+        if (isSelected && S.current === ME && S.pendingDiscardResolve) {
+          if (isWildTile) {
+            pillHtml = '<div class="wild-lock-pill">✨ 万能牌不可打出</div>';
+          } else if (!isForbidden) {
+            pillHtml = '<div class="discard-tap-pill" data-discard="' + t + '">出牌 ⬆</div>';
+          }
         }
-      }
-      var forbiddenBadge = isForbidden ? '<span class="forbidden-discard-badge">🚫禁打</span>' : '';
-      html += Engine.tileHTML(t, extra.trim(), {
-        dataIndex: i,
-        style: S.dealAnimActive ? ('animation-delay:' + (i * 22) + 'ms') : '',
-        overlayHtml: pillHtml + forbiddenBadge
+        var forbiddenBadge = isForbidden ? '<span class="forbidden-discard-badge">🚫禁打</span>' : '';
+        html += Engine.tileHTML(t, extra.trim(), {
+          dataIndex: i,
+          style: S.dealAnimActive ? ('animation-delay:' + (i * 22) + 'ms') : '',
+          overlayHtml: pillHtml + forbiddenBadge
+        });
       });
-    });
-    handRow.innerHTML = html;
+      handRow.innerHTML = html;
 
-    var tileEls = handRow.querySelectorAll('.mj-tile');
-    tileEls.forEach(function(el) {
-      var t = parseInt(el.getAttribute('data-tile'), 10);
-      var idx = parseInt(el.getAttribute('data-index'), 10);
+      var tileEls = handRow.querySelectorAll('.mj-tile');
+      tileEls.forEach(function(el) {
+        var t = parseInt(el.getAttribute('data-tile'), 10);
+        var idx = parseInt(el.getAttribute('data-index'), 10);
 
-      el.addEventListener('click', function(e) {
-        e.stopPropagation();
-        onHumanTileClick(t, idx);
+        el.addEventListener('click', function(e) {
+          e.stopPropagation();
+          onHumanTileClick(t, idx);
+        });
+
+        attachDragToDiscard(el, t);
       });
 
-      attachDragToDiscard(el, t);
-    });
-
-    var pills = handRow.querySelectorAll('.discard-tap-pill');
-    pills.forEach(function(pEl) {
-      pEl.addEventListener('click', function(e) {
-        e.stopPropagation();
-        var dt = parseInt(pEl.getAttribute('data-discard'), 10);
-        if (dt === Engine.WILD) {
-          Audio.playForbidden();
-          showToast('✨「飛」为万能牌，禁止打出！');
-          return;
-        }
-        if (player.forbiddenDiscard !== null && player.forbiddenDiscard !== undefined && dt === player.forbiddenDiscard) {
-          Audio.playForbidden();
-          showToast('⚠️ 吃牌禁打同张：本回合不能打出刚吃的【' + Engine.tileName(dt) + '】！');
-          return;
-        }
-        if (S.pendingDiscardResolve) {
-          var res = S.pendingDiscardResolve;
-          S.selectedHandIndex = -1;
-          S.selectedTile = null;
-          hideTingTooltip();
-          clearHighlightMatchingTiles();
-          res(dt);
-        }
+      var pills = handRow.querySelectorAll('.discard-tap-pill');
+      pills.forEach(function(pEl) {
+        bindDiscardPillClick(pEl, player);
       });
-    });
 
-    // Human Melds (properly counts concealed kongs AND displays wildAs badges!)
+      renderHandTingBadges();
+    }
+
+    // Human Melds (memoized!)
     var meldsEl = document.getElementById('humanMeldsArea');
     if (meldsEl) {
-      var mHtml = '';
       var meldList = player.melds || [];
-      if (meldList.length > 0) {
-        var totalTiles = 0, pCount = 0, cCount = 0, gCount = 0;
+      var hmSig = meldsSignature(meldList);
+      if (renderCache.humanMelds !== hmSig) {
+        var mHtml = '';
+        if (meldList.length > 0) {
+          var totalTiles = 0, pCount = 0, cCount = 0, gCount = 0;
+          meldList.forEach(function(m) {
+            totalTiles += m.tiles.length;
+            if (m.kind === 'pon') pCount++;
+            else if (m.kind === 'chi') cCount++;
+            else if (m.kind === 'kong' || m.kind === 'concealed') gCount++;
+          });
+          var summary = [];
+          if (pCount > 0) summary.push('碰×' + pCount);
+          if (cCount > 0) summary.push('吃×' + cCount);
+          if (gCount > 0) summary.push('杠×' + gCount);
+          mHtml += '<span class="melds-counter-pill">' + summary.join(' ') + ' · 共' + totalTiles + '张</span>';
+        }
         meldList.forEach(function(m) {
-          totalTiles += m.tiles.length;
-          if (m.kind === 'pon') pCount++;
-          else if (m.kind === 'chi') cCount++;
-          else if (m.kind === 'kong' || m.kind === 'concealed') gCount++;
+          mHtml += renderMeldGroupHTML(m, true);
         });
-        var summary = [];
-        if (pCount > 0) summary.push('碰×' + pCount);
-        if (cCount > 0) summary.push('吃×' + cCount);
-        if (gCount > 0) summary.push('杠×' + gCount);
-        mHtml += '<span class="melds-counter-pill">' + summary.join(' ') + ' · 共' + totalTiles + '张</span>';
+        meldsEl.innerHTML = mHtml;
+        renderCache.humanMelds = meldsSignature(meldList);
       }
-      meldList.forEach(function(m) {
-        mHtml += renderMeldGroupHTML(m, true);
-      });
-      meldsEl.innerHTML = mHtml;
     }
 
-    // Human Flowers
+    // Human Flowers (memoized!)
     var flowersEl = document.getElementById('humanFlowersArea');
     if (flowersEl) {
-      var fHtml = '';
-      (player.flowers || []).forEach(function(f) { fHtml += Engine.tileHTML(f); });
-      flowersEl.innerHTML = fHtml;
+      var flList = player.flowers || [];
+      var hfSig = flList.join(',');
+      if (renderCache.humanFlowers !== hfSig) {
+        renderCache.humanFlowers = hfSig;
+        var fHtml = '';
+        flList.forEach(function(f) { fHtml += Engine.tileHTML(f); });
+        flowersEl.innerHTML = fHtml;
+      }
     }
-
-    renderHandTingBadges();
   }
 
   function attachDragToDiscard(tileEl, tile) {
@@ -2410,7 +2578,7 @@
       S.selectedHandIndex = (S.selectedHandIndex === i) ? -1 : i;
       S.selectedTile = (S.selectedHandIndex === i) ? t : null;
       hideTingTooltip();
-      render();
+      updateHumanSelectionUI();
       return;
     }
 
@@ -2438,7 +2606,7 @@
       S.selectedHandIndex = i;
       S.selectedTile = t;
       Audio.playTileClick();
-      render();
+      updateHumanSelectionUI();
       highlightMatchingTiles(t);
       showTingTooltip(t);
     }
@@ -3163,6 +3331,9 @@
   function connectOnlineRoom(code, asHost, name) {
     showToast('正在连接房间 ' + code + ' ...');
     guestLastEventSeq = 0;
+    guestLastTurnWid = -1;
+    guestLastClaimWid = -1;
+    resetRenderCache();
 
     Network.connect(code, asHost, name, {
       onConnected: function(isHost, roomCode) {
@@ -3201,11 +3372,19 @@
       onSeatAssigned: function(seat) {
         ME = seat;
         VIEW = seat;
-        hideModal('modalLobby');
+        resetRenderCache();
         hideModal('modalModeSelect');
         hideModal('modalReconnect');
         hideReconnectPill();
-        render();
+        var sess = Network.currentSession;
+        if (sess && sess.started) {
+          // Mid-game rejoin: close lobby and return directly to the live table
+          hideModal('modalLobby');
+          render();
+        } else if (sess && sess.lobbySeats) {
+          // Still waiting in lobby before game starts: keep lobby open so Guest can click Ready!
+          renderLobbyUI({ code: sess.code, started: false, seats: sess.lobbySeats });
+        }
         showToast('分配到座位：' + (seat + 1) + '号位');
       },
       onStateReceived: function(snap) { onGuestStateReceived(snap); },
@@ -3279,6 +3458,9 @@
         else if (msg.type === 'emoji') Audio.playEmojiSound(msg.content);
       },
       onGameStarted: function() {
+        guestLastTurnWid = -1;
+        guestLastClaimWid = -1;
+        resetRenderCache();
         hideModal('modalLobby');
         hideModal('modalSettle');
         hideModal('modalModeSelect');

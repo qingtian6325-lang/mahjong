@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mahjong_master/controllers/game_controller.dart';
 import 'package:mahjong_master/engine/mahjong_engine.dart';
 import 'package:mahjong_master/main.dart';
+import 'package:mahjong_master/services/network_service.dart';
 import 'package:mahjong_master/services/update_service.dart';
 import 'package:mahjong_master/widgets/compass_console.dart';
 import 'package:mahjong_master/widgets/mahjong_tile_widget.dart';
@@ -21,6 +22,57 @@ void main() {
     await tester.pumpWidget(MahjongMasterApp(controller: ctrl));
     await tester.pump(const Duration(milliseconds: 350));
   }
+
+  test('NetworkService wraps & unwraps Supabase broadcast envelopes symmetrically with Web (supabase-js)', () {
+    // 1. Outgoing wrap matches supabase-js and prevents realtime_client from clobbering inner 'type'
+    final wrappedChat = NetworkService.wrapBroadcastPayload({
+      'type': 'phrase',
+      'content': '碰得漂亮！',
+      'seat': 2,
+    });
+    // Simulate realtime_client.send() mutating the outer map with type='broadcast' and event='chat'
+    final wireFrame = Map<String, dynamic>.from(wrappedChat)
+      ..['type'] = 'broadcast'
+      ..['event'] = 'chat';
+    expect(wireFrame['payload'], isA<Map>());
+    expect((wireFrame['payload'] as Map)['type'], equals('phrase'));
+
+    // 2. Unwrap Web (supabase-js) standard broadcast envelope
+    final fromWeb = NetworkService.unwrapBroadcastPayload({
+      'type': 'broadcast',
+      'event': 'join',
+      'payload': {'clientId': 'c_web_1', 'name': '网页好友'},
+    });
+    expect(fromWeb['clientId'], equals('c_web_1'));
+    expect(fromWeb['name'], equals('网页好友'));
+
+    // 3. Unwrap chat frame preserving inner type='phrase'
+    final chatOut = NetworkService.unwrapBroadcastPayload(wireFrame);
+    expect(chatOut['type'], equals('phrase'));
+    expect(chatOut['content'], equals('碰得漂亮！'));
+
+    // 4. Unwrap double-wrapped REST fallback frame
+    final fromRest = NetworkService.unwrapBroadcastPayload({
+      'type': 'broadcast',
+      'event': 'assign',
+      'payload': {
+        'type': 'broadcast',
+        'event': 'assign',
+        'payload': {'to': 'c_ios_1', 'seat': 1},
+      },
+    });
+    expect(fromRest['to'], equals('c_ios_1'));
+    expect(fromRest['seat'], equals(1));
+
+    // 5. Backwards compatibility with legacy flat payload
+    final fromLegacy = NetworkService.unwrapBroadcastPayload({
+      'clientId': 'c_old',
+      'name': '旧版',
+      'type': 'broadcast',
+      'event': 'join',
+    });
+    expect(fromLegacy['clientId'], equals('c_old'));
+  });
 
   test('UpdateService compares semver and SideStore buildVersion accurately', () {
     expect(
@@ -70,7 +122,7 @@ void main() {
     expect(find.text('打 麻 将'), findsOneWidget);
     expect(find.text('开始单人对局'), findsOneWidget);
     expect(find.text('好友联机对战'), findsOneWidget);
-    expect(find.text('v4.3.1 Native'), findsOneWidget);
+    expect(find.text('v4.3.2 Native'), findsOneWidget);
 
     // Simulate SideStore update discovery -> glowing update pill appears cleanly!
     ctrl.availableUpdate = const AppUpdateInfo(

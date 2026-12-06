@@ -108,8 +108,54 @@ class NetworkService {
   Set<String> presenceKeys = {};
   bool _hostSeen = false;
   Timer? _hostGoneTimer;
+  Timer? _joinRetryTimer;
+  int _joinRetryCount = 0;
 
   bool get isConnected => _channel != null && code.isNotEmpty;
+
+  /// Wraps outgoing broadcast payloads under `'payload'` so `realtime_client`
+  /// emits `{type: 'broadcast', event: e, payload: data}` on the wire — byte-for-byte
+  /// identical to `@supabase/supabase-js` on Web, while also preventing `realtime_client`
+  /// from overwriting inner `'type'` fields (e.g. chat `'type': 'phrase'`).
+  static Map<String, dynamic> wrapBroadcastPayload(Map<String, dynamic> data) {
+    return {'payload': Map<String, dynamic>.from(data)};
+  }
+
+  /// Unwraps Supabase Realtime broadcast envelopes (`{type: 'broadcast', event: ..., payload: {...}}`)
+  /// emitted by Web (`supabase-js`), Native v4.3.2+, or REST fallback, while remaining
+  /// backwards-compatible with legacy flat payloads.
+  static Map<String, dynamic> unwrapBroadcastPayload(Map<String, dynamic> raw) {
+    dynamic current = raw;
+    for (var depth = 0; depth < 3; depth++) {
+      if (current is Map &&
+          current['payload'] is Map &&
+          (current['type'] == 'broadcast' || current.containsKey('event'))) {
+        current = current['payload'];
+      } else {
+        break;
+      }
+    }
+    return current is Map ? Map<String, dynamic>.from(current) : <String, dynamic>{};
+  }
+
+  void _stopJoinRetry() {
+    _joinRetryTimer?.cancel();
+    _joinRetryTimer = null;
+    _joinRetryCount = 0;
+  }
+
+  void _startJoinRetry() {
+    _stopJoinRetry();
+    if (isHost || mySeat >= 0) return;
+    _joinRetryTimer = Timer.periodic(const Duration(milliseconds: 1800), (_) {
+      if (!isConnected || isHost || mySeat >= 0 || _joinRetryCount >= 15) {
+        _stopJoinRetry();
+        return;
+      }
+      _joinRetryCount++;
+      send('join', {'clientId': myId, 'name': myName});
+    });
+  }
 
   static String genRoomCode() {
     final rnd = Random();
@@ -175,61 +221,91 @@ class NetworkService {
 
       ch
           .onPresenceSync((_) => _onPresenceSync())
-          .onBroadcast(event: 'join', callback: (p) {
-            if (isHost) _onHostJoin(p);
+          .onBroadcast(event: 'join', callback: (raw) {
+            if (isHost) _onHostJoin(unwrapBroadcastPayload(raw));
           })
-          .onBroadcast(event: 'ready', callback: (p) {
-            if (isHost) _onHostGuestReady(p);
+          .onBroadcast(event: 'ready', callback: (raw) {
+            if (isHost) _onHostGuestReady(unwrapBroadcastPayload(raw));
           })
           .onBroadcast(event: 'start-game', callback: (_) {
-            if (!isHost) _cb?.onGameStarted?.call();
-          })
-          .onBroadcast(event: 'lobby', callback: (p) {
             if (!isHost) {
+              started = true;
+              _stopJoinRetry();
+              _cb?.onGameStarted?.call();
+            }
+          })
+          .onBroadcast(event: 'lobby', callback: (raw) {
+            if (!isHost) {
+              final p = unwrapBroadcastPayload(raw);
               final rawSeats = (p['seats'] as List? ?? []);
               seats = List.generate(4, (i) {
                 if (i >= rawSeats.length || rawSeats[i] == null) return null;
                 return LobbySeatInfo.fromJson(Map<String, dynamic>.from(rawSeats[i] as Map));
               });
               started = p['started'] == true;
+              // Redundant seat recovery from lobby snapshot in case 'assign' arrived out-of-order
+              if (mySeat < 0) {
+                for (var i = 0; i < seats.length; i++) {
+                  if (seats[i]?.clientId == myId) {
+                    mySeat = i;
+                    _stopJoinRetry();
+                    _cb?.onSeatAssigned?.call(mySeat);
+                    break;
+                  }
+                }
+              }
+              if (mySeat >= 0 && mySeat < seats.length && seats[mySeat] != null) {
+                myReady = seats[mySeat]!.ready;
+              }
               _cb?.onLobbyUpdate?.call(seats, started);
             }
           })
-          .onBroadcast(event: 'assign', callback: (p) {
-            if (!isHost && p['to'] == myId) {
-              mySeat = (p['seat'] as num).toInt();
-              _cb?.onSeatAssigned?.call(mySeat);
+          .onBroadcast(event: 'assign', callback: (raw) {
+            final p = unwrapBroadcastPayload(raw);
+            if (!isHost && p['to'] == myId && p['seat'] is num) {
+              final newSeat = (p['seat'] as num).toInt();
+              final changed = mySeat != newSeat;
+              mySeat = newSeat;
+              _stopJoinRetry();
+              if (changed) _cb?.onSeatAssigned?.call(mySeat);
             }
           })
-          .onBroadcast(event: 'state', callback: (p) {
-            if (!isHost) _cb?.onStateReceived?.call(p);
+          .onBroadcast(event: 'state', callback: (raw) {
+            if (!isHost) {
+              _stopJoinRetry();
+              _cb?.onStateReceived?.call(unwrapBroadcastPayload(raw));
+            }
           })
-          .onBroadcast(event: 'hand', callback: (p) {
+          .onBroadcast(event: 'hand', callback: (raw) {
+            final p = unwrapBroadcastPayload(raw);
             if (!isHost && p['to'] == myId) {
               final h = (p['hand'] as List? ?? []).map((e) => (e as num).toInt()).toList();
               final ld = p['lastDrawn'] != null ? (p['lastDrawn'] as num).toInt() : null;
               _cb?.onHandReceived?.call(h, ld);
             }
           })
-          .onBroadcast(event: 'turn', callback: (p) {
+          .onBroadcast(event: 'turn', callback: (raw) {
+            final p = unwrapBroadcastPayload(raw);
             if (!isHost && p['to'] == myId) _cb?.onGuestTurn?.call(p);
           })
-          .onBroadcast(event: 'claim', callback: (p) {
+          .onBroadcast(event: 'claim', callback: (raw) {
+            final p = unwrapBroadcastPayload(raw);
             if (!isHost && p['to'] == myId) _cb?.onGuestClaim?.call(p);
           })
-          .onBroadcast(event: 'action', callback: (p) {
-            if (isHost) _cb?.onGuestAction?.call(p);
+          .onBroadcast(event: 'action', callback: (raw) {
+            if (isHost) _cb?.onGuestAction?.call(unwrapBroadcastPayload(raw));
           })
-          .onBroadcast(event: 'claim-answer', callback: (p) {
-            if (isHost) _cb?.onGuestClaimAnswer?.call(p);
+          .onBroadcast(event: 'claim-answer', callback: (raw) {
+            if (isHost) _cb?.onGuestClaimAnswer?.call(unwrapBroadcastPayload(raw));
           })
-          .onBroadcast(event: 'bye', callback: (p) {
-            if (isHost) _cb?.onGuestBye?.call(p);
+          .onBroadcast(event: 'bye', callback: (raw) {
+            if (isHost) _cb?.onGuestBye?.call(unwrapBroadcastPayload(raw));
           })
-          .onBroadcast(event: 'chat', callback: (p) {
-            _cb?.onChatReceived?.call(p);
+          .onBroadcast(event: 'chat', callback: (raw) {
+            _cb?.onChatReceived?.call(unwrapBroadcastPayload(raw));
           })
-          .onBroadcast(event: 'room-note', callback: (p) {
+          .onBroadcast(event: 'room-note', callback: (raw) {
+            final p = unwrapBroadcastPayload(raw);
             if (!isHost && p['to'] == myId && p['text'] is String) {
               _cb?.onToast?.call(p['text'] as String);
             }
@@ -241,6 +317,7 @@ class NetworkService {
             broadcastLobby();
           } else {
             send('join', {'clientId': myId, 'name': myName});
+            _startJoinRetry();
           }
           _cb?.onConnected?.call(asHost, code);
           _cb?.onChannelConnected?.call();
@@ -256,7 +333,10 @@ class NetworkService {
   }
 
   void send(String event, Map<String, dynamic> payload) {
-    _channel?.sendBroadcastMessage(event: event, payload: payload);
+    _channel?.sendBroadcastMessage(
+      event: event,
+      payload: wrapBroadcastPayload(payload),
+    );
   }
 
   void sendChat(String type, String content, String senderName, int senderSeat) {
@@ -298,11 +378,16 @@ class NetworkService {
       if (changed) broadcastLobby();
     } else {
       if (hostHere) {
+        final firstSight = !_hostSeen;
         _hostSeen = true;
         if (_hostGoneTimer != null) {
           _hostGoneTimer!.cancel();
           _hostGoneTimer = null;
           _cb?.onHostRestored?.call();
+        }
+        // If host just appeared and we haven't been seated yet, immediately send 'join'
+        if (firstSight && mySeat < 0) {
+          send('join', {'clientId': myId, 'name': myName});
         }
       } else if (_hostSeen && _hostGoneTimer == null) {
         _cb?.onHostTemporaryGone?.call(60);
@@ -416,6 +501,7 @@ class NetworkService {
   }
 
   Future<void> leave() async {
+    _stopJoinRetry();
     _hostGoneTimer?.cancel();
     _hostGoneTimer = null;
     if (!isHost && _channel != null && myId.isNotEmpty) {
@@ -431,6 +517,8 @@ class NetworkService {
     _client?.dispose();
     _client = null;
     code = '';
+    mySeat = -1;
+    myReady = false;
     started = false;
     seats = [null, null, null, null];
   }

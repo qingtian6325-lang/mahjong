@@ -45,8 +45,8 @@ class UpdateService {
 
   static const MethodChannel _channel = MethodChannel('com.qingtian.mahjong/platform');
 
-  String installedVersion = '4.3.1';
-  String installedBuild = '24';
+  String installedVersion = '4.3.2';
+  String installedBuild = '25';
 
   Future<void> loadInstalledVersion() async {
     try {

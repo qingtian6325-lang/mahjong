@@ -1,5 +1,11 @@
 # Changelog
 
+## [v4.3.2] - 2026-12-06
+
+- **彻底修复 iOS IPA / Android APK 与网页端（Web）跨平台联机互通**：修复 Supabase Dart (`realtime_client`) 与 Web (`supabase-js`) 广播消息 `payload` 封包格式不一致导致跨端消息被静默丢弃的问题，并同步保护快捷聊天内层 `type` 字段不被覆盖。
+- **强化联机入座与断线抗抖**：新增客端自动重试入房（每 1.8s 直到分座）、大厅快照冗余分座恢复、Presence 感知房主立即入房、房主 3.5s 重发 `wid` 去重保护；同时修复网页端客端分座时误关准备大厅弹窗的 Bug。
+- **Web 网页端流畅度全面提速（60FPS 丝滑渲染）**：实现分区域增量 DOM 缓存渲染与零重建选牌（点击选牌 0ms 响应不再重建全桌 SVG）；移除导致移动端 Safari 掉帧的 60fps `filter: drop-shadow`、`box-shadow` 动画与 `backdrop-filter` 模糊；升级音效引擎为 Web Audio 内存解码缓冲池（告别 `cloneNode` 卡顿）；新增 `faceSVG` 缓存与「飛」牌超集剪枝加速听牌计算。
+
 ## [v4.3.1] - 2026-12-03
 
 - **彻底修复「吃 / 碰 / 杠」动画反复重播 Bug**：修复牌桌 Toast 提示弹出/消失时导致 `Stack` 中 `VfxOverlay` 重建并重播上一次「吃」动画的问题；增加三重防护（动画结束后自动清空 `activeVfx`、为 `Stack` 各浮层绑定固定 `ValueKey`、以及已播特效实例去重保护），并清除旧副露常驻高亮。

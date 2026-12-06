@@ -35,8 +35,8 @@
   - **SideStore / AltStore 源地址**：`https://qingtian6325-lang.github.io/mahjong/sidestore/apps.json`
   - **一键添加引导页**：https://qingtian6325-lang.github.io/mahjong/sidestore/
   - 添加源后，每次新版本发布会自动同步更新源，SideStore 自动推送更新通知并支持一键无损升级（Bundle ID: `com.qingtian.mahjong`）。
-- **Android 纯原生安装包 (APK)**：前往 [GitHub Releases](https://github.com/qingtian6325-lang/mahjong/releases) 下载 `Mahjong-v4.3.1.apk`。
-- **iOS 纯原生安装包 (IPA)**：前往 [GitHub Releases](https://github.com/qingtian6325-lang/mahjong/releases) 下载 `Mahjong-iOS-v4.3.1.ipa`（支持 SideStore / AltStore / TrollStore / Sideloadly 安装）或开发者包 `Mahjong-iOS-App-v4.3.1.zip`。
+- **Android 纯原生安装包 (APK)**：前往 [GitHub Releases](https://github.com/qingtian6325-lang/mahjong/releases) 下载 `Mahjong-v4.3.2.apk`。
+- **iOS 纯原生安装包 (IPA)**：前往 [GitHub Releases](https://github.com/qingtian6325-lang/mahjong/releases) 下载 `Mahjong-iOS-v4.3.2.ipa`（支持 SideStore / AltStore / TrollStore / Sideloadly 安装）或开发者包 `Mahjong-iOS-App-v4.3.2.zip`。
 - **Web / PWA 在线直玩**：https://qingtian6325-lang.github.io/mahjong/
 
 ---

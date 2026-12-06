@@ -219,12 +219,12 @@ class PengOption {
         'claimTile': claimTile,
       };
 
-  factory PengOption.fromJson(Map<String, dynamic> m) => PengOption(
-        tiles: (m['tiles'] as List).map((e) => (e as num).toInt()).toList(),
-        remove: (m['remove'] as List).map((e) => (e as num).toInt()).toList(),
+  factory PengOption.fromJson(Map<String, dynamic> m, [int fallbackClaimTile = 0]) => PengOption(
+        tiles: (m['tiles'] as List? ?? []).map((e) => (e as num).toInt()).toList(),
+        remove: (m['remove'] as List? ?? []).map((e) => (e as num).toInt()).toList(),
         usesWild: m['usesWild'] == true,
         wildAs: m['wildAs'] != null ? (m['wildAs'] as num).toInt() : null,
-        claimTile: (m['claimTile'] as num).toInt(),
+        claimTile: m['claimTile'] != null ? (m['claimTile'] as num).toInt() : fallbackClaimTile,
       );
 }
 

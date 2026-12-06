@@ -220,20 +220,23 @@
     return out;
   }
 
+  var _svgCache = {};
+
   function faceSVG(t) {
+    if (_svgCache[t]) return _svgCache[t];
+    var res = _buildFaceSVG(t);
+    _svgCache[t] = res;
+    return res;
+  }
+
+  function _buildFaceSVG(t) {
     var s = '<svg viewBox="0 0 40 56" class="tile-face-svg" aria-hidden="true">';
 
-    // 1. 飞牌 (Wild Tile - 34) — unique gradient id to avoid DOM duplicate-ID collisions
+    // 1. 飞牌 (Wild Tile - 34) — cached crisp imperial gold frame (zero dynamic defs overhead)
     if (t === WILD) {
-      var gid = 'wg' + (++wildGradSeq % 100000);
       return s +
-        '<defs>' +
-        '<linearGradient id="' + gid + '" x1="0%" y1="0%" x2="100%" y2="100%">' +
-        '<stop offset="0%" stop-color="#fff099"/><stop offset="50%" stop-color="#d99a16"/><stop offset="100%" stop-color="#8c5b00"/>' +
-        '</linearGradient>' +
-        '</defs>' +
-        '<rect x="2.2" y="2.2" width="35.6" height="51.6" rx="3.5" fill="none" stroke="url(#' + gid + ')" stroke-width="1.8"/>' +
-        '<rect x="4.5" y="4.5" width="31" height="47" rx="2.2" fill="none" stroke="#e5b842" stroke-width="0.6" stroke-dasharray="2.5 1.5"/>' +
+        '<rect x="2.2" y="2.2" width="35.6" height="51.6" rx="3.5" fill="none" stroke="#d99a16" stroke-width="1.8"/>' +
+        '<rect x="4.5" y="4.5" width="31" height="47" rx="2.2" fill="none" stroke="#e5b842" stroke-width="0.7" stroke-dasharray="2.5 1.5"/>' +
         '<text x="20" y="35" text-anchor="middle" font-size="27" font-weight="900" fill="' + RED + '" font-family="' + SERIF + '">飛</text>' +
         '<rect x="7" y="41.5" width="26" height="9.5" rx="4.75" fill="#d49617"/>' +
         '<text x="20" y="48.8" text-anchor="middle" font-size="7.2" font-weight="900" fill="#fff9db">万能</text>' +
@@ -768,30 +771,40 @@
         var subHand = hand.slice();
         subHand.splice(i, 1);
 
+        // Exact mathematical pruning: WILD (34) can stand in for any tile 0..33.
+        // If subHand + WILD cannot win, NO tile 0..33 can possibly win either!
+        if (!canWinWithTile(subHand, meldCount, WILD)) continue;
+
         var winTiles = [];
-        for (var w = 0; w <= 34; w++) {
+        for (var w = 0; w < 34; w++) {
           if (canWinWithTile(subHand, meldCount, w)) {
             var seen = visibleCounts[w] || 0;
             var remaining = Math.max(0, 4 - seen);
             winTiles.push({ tile: w, remaining: remaining, name: tileName(w) });
           }
         }
+        var seenWild = visibleCounts[WILD] || 0;
+        winTiles.push({ tile: WILD, remaining: Math.max(0, 4 - seenWild), name: tileName(WILD) });
         if (winTiles.length > 0) {
           result[dTile] = winTiles;
         }
       }
     } else if (hand.length % 3 === 1) {
-      // 13-tile equivalent: directly calculate what tiles we're waiting on
-      var waits = [];
-      for (var w2 = 0; w2 <= 34; w2++) {
-        if (canWinWithTile(hand, meldCount, w2)) {
-          var seen2 = visibleCounts[w2] || 0;
-          var remaining2 = Math.max(0, 4 - seen2);
-          waits.push({ tile: w2, remaining: remaining2, name: tileName(w2) });
+      // 13-tile equivalent: WILD-first pruning avoids 34 unnecessary checks when not tenpai
+      if (canWinWithTile(hand, meldCount, WILD)) {
+        var waits = [];
+        for (var w2 = 0; w2 < 34; w2++) {
+          if (canWinWithTile(hand, meldCount, w2)) {
+            var seen2 = visibleCounts[w2] || 0;
+            var remaining2 = Math.max(0, 4 - seen2);
+            waits.push({ tile: w2, remaining: remaining2, name: tileName(w2) });
+          }
         }
-      }
-      if (waits.length > 0) {
-        result['current'] = waits;
+        var seenWild2 = visibleCounts[WILD] || 0;
+        waits.push({ tile: WILD, remaining: Math.max(0, 4 - seenWild2), name: tileName(WILD) });
+        if (waits.length > 0) {
+          result['current'] = waits;
+        }
       }
     }
     return result;

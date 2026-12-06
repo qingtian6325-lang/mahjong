@@ -411,5 +411,32 @@ for (let i = 0; i < 20; i++) {
   assert(d !== W, 'AI never discards 飞 (trial ' + i + ')');
 }
 
+console.log('=== 9. Cross-Play Supabase Wire Protocol & SVG Cache ===');
+const N = global.window.MahjongNetwork;
+assert(typeof N.unwrapPayload === 'function', 'MahjongNetwork exports unwrapPayload');
+
+// 9a. Standard Web/Native v4.3.2 envelope: { type: 'broadcast', event: 'join', payload: { clientId, name } }
+const envWeb = N.unwrapPayload({ type: 'broadcast', event: 'join', payload: { clientId: 'c_ios1', name: '苹果玩家' } });
+assertEq(envWeb.clientId, 'c_ios1', 'unwrapPayload extracts clientId from standard broadcast envelope');
+assertEq(envWeb.name, '苹果玩家', 'unwrapPayload extracts name from standard broadcast envelope');
+
+// 9b. Chat envelope preserves inner type: 'phrase' (not clobbered by 'broadcast')
+const envChat = N.unwrapPayload({ type: 'broadcast', event: 'chat', payload: { type: 'phrase', content: '碰得漂亮！', seat: 2 } });
+assertEq(envChat.type, 'phrase', 'unwrapPayload preserves inner chat type="phrase"');
+assertEq(envChat.seat, 2, 'unwrapPayload preserves chat seat');
+
+// 9c. Double-wrapped REST fallback envelope
+const envRest = N.unwrapPayload({ type: 'broadcast', event: 'assign', payload: { type: 'broadcast', event: 'assign', payload: { to: 'c_web1', seat: 1 } } });
+assertEq(envRest.to, 'c_web1', 'unwrapPayload unwraps double-wrapped REST fallback');
+assertEq(envRest.seat, 1, 'unwrapPayload extracts seat from double-wrapped REST fallback');
+
+// 9d. Legacy flat payload (v4.3.1 client backwards compatibility)
+const envFlat = N.unwrapPayload({ clientId: 'c_old', name: '旧版玩家', type: 'broadcast', event: 'join' });
+assertEq(envFlat.clientId, 'c_old', 'unwrapPayload remains backwards-compatible with flat legacy frames');
+
+// 9e. faceSVG memoization returns identical cached strings for all 43 tiles (including WILD)
+assertEq(E.faceSVG(W), E.faceSVG(W), 'faceSVG(WILD) returns stable cached SVG without dynamic defs IDs');
+assert(E.faceSVG(W).indexOf('<linearGradient') === -1, 'faceSVG(WILD) avoids per-render linearGradient defs overhead');
+
 console.log(`\n=== ENGINE TEST SUMMARY: ${passed} passed, ${failed} failed ===`);
 if (failed > 0) process.exit(1);

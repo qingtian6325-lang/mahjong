@@ -431,7 +431,9 @@ class _OnlineLobbyOverlayState extends State<OnlineLobbyOverlay> {
                           radius: 15,
                           backgroundColor: seat != null ? pal.goldDark : Colors.white12,
                           child: Text(
-                            seat != null ? seat.name.substring(0, 1) : kWinds[idx],
+                            seat != null
+                                ? (seat.name.isEmpty ? '雀' : String.fromCharCode(seat.name.runes.first))
+                                : kWinds[idx],
                             style: parlorText(size: 13, weight: FontWeight.w900, color: pal.goldBright),
                           ),
                         ),

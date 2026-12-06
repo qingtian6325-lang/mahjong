@@ -208,6 +208,8 @@ class GameController extends ChangeNotifier {
   int _eventSeq = 0;
   Map<String, dynamic>? _lastEvent;
   int _guestLastEventSeq = 0;
+  int _guestLastTurnWid = -1;
+  int _guestLastClaimWid = -1;
   List<int> _guestMyHand = [];
   int? _guestMyDrawn;
   Timer? _syncTimer;
@@ -1486,6 +1488,8 @@ class GameController extends ChangeNotifier {
   Future<void> _connectOnlineRoom(String roomCode, {required bool asHost, required String name}) async {
     showToast('正在连接房间 $roomCode ...');
     _guestLastEventSeq = 0;
+    _guestLastTurnWid = -1;
+    _guestLastClaimWid = -1;
     await audio.startBGM();
 
     await network.connect(
@@ -1594,6 +1598,8 @@ class GameController extends ChangeNotifier {
           }
         },
         onGameStarted: () {
+          _guestLastTurnWid = -1;
+          _guestLastClaimWid = -1;
           showLobbyDialog = false;
           showSettlementDialog = false;
           showToast('全员已就绪，游戏开始！');
@@ -1792,7 +1798,7 @@ class GameController extends ChangeNotifier {
     if (act == 'chi' && meldObj != null) {
       meldObj = ChiOption.fromJson(meldObj, claimTile);
     } else if (act == 'peng' && meldObj is Map) {
-      meldObj = PengOption.fromJson(Map<String, dynamic>.from(meldObj));
+      meldObj = PengOption.fromJson(Map<String, dynamic>.from(meldObj), claimTile);
     }
     _clearHostPending(seat);
     if (!pd.completer.isCompleted) {
@@ -1940,6 +1946,9 @@ class GameController extends ChangeNotifier {
     }
 
     _startTurnTimer(current);
+    if (players.length == 4 && !over && showLobbyDialog) {
+      showLobbyDialog = false;
+    }
     if (over && !showSettlementDialog) {
       if (winnerSeat >= 0) {
         final pat = winPatterns ?? WinPatternResult(primaryTitle: isZimo ? '自摸胡' : '胡牌', badges: const [], voiceLabel: isZimo ? '自摸！' : '胡牌！');
@@ -1971,6 +1980,10 @@ class GameController extends ChangeNotifier {
 
   void _onGuestTurnReceived(Map<String, dynamic> payload) {
     if (mode != GameMode.guest || me < 0 || me >= players.length) return;
+    final wid = (payload['wid'] as num?)?.toInt();
+    if (wid != null && wid == _guestLastTurnWid) return;
+    if (wid != null) _guestLastTurnWid = wid;
+
     final meP = players[me];
     final isOpen4W = payload['isOpeningFourWilds'] == true;
     final canTsumo = payload['canTsumo'] == true;
@@ -2015,10 +2028,14 @@ class GameController extends ChangeNotifier {
 
   void _onGuestClaimReceived(Map<String, dynamic> payload) {
     if (mode != GameMode.guest || me < 0 || me >= players.length) return;
+    final wid = (payload['wid'] as num?)?.toInt();
+    if (wid != null && wid == _guestLastClaimWid) return;
+    if (wid != null) _guestLastClaimWid = wid;
+
     final claimTile = (payload['tile'] as num).toInt();
     final pengOpts = payload['pengOpts'] is List
         ? (payload['pengOpts'] as List)
-            .map((e) => PengOption.fromJson(Map<String, dynamic>.from(e as Map)))
+            .map((e) => PengOption.fromJson(Map<String, dynamic>.from(e as Map), claimTile))
             .toList()
         : MahjongEngine.findPengOptions(players[me].hand, claimTile);
     final chiOpts = payload['chiOpts'] is List

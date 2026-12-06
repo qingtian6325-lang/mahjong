@@ -46,6 +46,42 @@
 
   var session = null;
 
+  function unwrapPayload(m) {
+    if (!m || typeof m !== 'object') return null;
+    var cur = m;
+    for (var depth = 0; depth < 3; depth++) {
+      if (cur && typeof cur === 'object' && cur.payload && typeof cur.payload === 'object' &&
+          (cur.type === 'broadcast' || 'event' in cur)) {
+        cur = cur.payload;
+      } else {
+        break;
+      }
+    }
+    return cur;
+  }
+
+  function stopJoinRetry() {
+    if (session && session.joinRetryTimer) {
+      clearInterval(session.joinRetryTimer);
+      session.joinRetryTimer = null;
+      session.joinRetryCount = 0;
+    }
+  }
+
+  function startJoinRetry() {
+    stopJoinRetry();
+    if (!session || session.isHost || session.mySeat >= 0) return;
+    session.joinRetryCount = 0;
+    session.joinRetryTimer = setInterval(function() {
+      if (!session || !session.channel || session.isHost || session.mySeat >= 0 || session.joinRetryCount >= 15) {
+        stopJoinRetry();
+        return;
+      }
+      session.joinRetryCount++;
+      MahjongNetwork.send('join', { clientId: session.myId, name: session.myName });
+    }, 1800);
+  }
+
   var MahjongNetwork = {
     get currentSession() {
       return session;
@@ -55,6 +91,7 @@
     getShareLink: getShareLink,
     cleanName: cleanName,
     getMyClientId: getMyClientId,
+    unwrapPayload: unwrapPayload,
 
     connect: function(code, asHost, name, handlers) {
       if (!window.supabase) {
@@ -65,11 +102,12 @@
 
       var myId = getMyClientId();
       session = {
-        code: code,
+        code: (code || '').toUpperCase().trim(),
         isHost: asHost,
         myName: cleanName(name) || (asHost ? '房主' : '玩家'),
         myId: myId,
         mySeat: asHost ? 0 : -1,
+        myReady: !!asHost,
         seats: [null, null, null, null],
         started: false,
         seq: 0,
@@ -82,6 +120,8 @@
         presenceKeys: {},
         hostSeen: false,
         hostGoneTimer: null,
+        joinRetryTimer: null,
+        joinRetryCount: 0,
         guestInLobby: false,
         myHand: null,
         myDrawn: null,
@@ -105,7 +145,7 @@
       var client = window.supabase.createClient(SB_URL, SB_KEY);
       session.client = client;
 
-      var ch = client.channel('room-' + code, {
+      var ch = client.channel('room-' + session.code, {
         config: {
           broadcast: { self: false },
           presence: { key: myId }
@@ -113,93 +153,126 @@
       });
       session.channel = ch;
 
-      // Event listeners
+      // Event listeners (all use unwrapPayload for 100% Web <-> iOS/Android compatibility)
       ch.on('presence', { event: 'sync' }, function() {
         MahjongNetwork.onPresenceSync();
       });
 
       ch.on('broadcast', { event: 'join' }, function(m) {
-        if (session && session.isHost && m.payload) MahjongNetwork.onHostJoin(m.payload);
+        var p = unwrapPayload(m);
+        if (session && session.isHost && p) MahjongNetwork.onHostJoin(p);
       });
 
       ch.on('broadcast', { event: 'ready' }, function(m) {
-        if (session && session.isHost && m.payload) MahjongNetwork.onHostGuestReady(m.payload);
+        var p = unwrapPayload(m);
+        if (session && session.isHost && p) MahjongNetwork.onHostGuestReady(p);
       });
 
       ch.on('broadcast', { event: 'start-game' }, function(m) {
-        if (session && !session.isHost && session.handlers.onGameStarted) {
-          session.handlers.onGameStarted(m.payload);
+        var p = unwrapPayload(m);
+        if (session && !session.isHost) {
+          session.started = true;
+          stopJoinRetry();
+          if (session.handlers.onGameStarted) session.handlers.onGameStarted(p);
         }
       });
 
       ch.on('broadcast', { event: 'lobby' }, function(m) {
-        if (session && !session.isHost && m.payload) {
-          session.lobbySeats = m.payload.seats;
-          session.started = !!m.payload.started;
-          if (session.handlers.onLobbyUpdate) session.handlers.onLobbyUpdate(m.payload);
+        var p = unwrapPayload(m);
+        if (session && !session.isHost && p) {
+          session.lobbySeats = p.seats;
+          session.started = !!p.started;
+          // Redundant seat recovery from lobby snapshot in case 'assign' arrived out-of-order
+          if (session.mySeat < 0 && Array.isArray(p.seats)) {
+            for (var i = 0; i < p.seats.length; i++) {
+              if (p.seats[i] && p.seats[i].clientId === session.myId) {
+                session.mySeat = i;
+                stopJoinRetry();
+                if (session.handlers.onSeatAssigned) session.handlers.onSeatAssigned(session.mySeat);
+                break;
+              }
+            }
+          }
+          if (session.mySeat >= 0 && Array.isArray(p.seats) && p.seats[session.mySeat]) {
+            session.myReady = !!p.seats[session.mySeat].ready;
+          }
+          if (session.handlers.onLobbyUpdate) session.handlers.onLobbyUpdate(p);
         }
       });
 
       ch.on('broadcast', { event: 'assign' }, function(m) {
-        if (session && !session.isHost && m.payload && m.payload.to === session.myId) {
-          session.mySeat = m.payload.seat;
-          if (session.handlers.onSeatAssigned) session.handlers.onSeatAssigned(session.mySeat);
+        var p = unwrapPayload(m);
+        if (session && !session.isHost && p && p.to === session.myId && typeof p.seat === 'number') {
+          var changed = session.mySeat !== p.seat;
+          session.mySeat = p.seat;
+          stopJoinRetry();
+          if (changed && session.handlers.onSeatAssigned) session.handlers.onSeatAssigned(session.mySeat);
         }
       });
 
       ch.on('broadcast', { event: 'state' }, function(m) {
-        if (session && !session.isHost && m.payload && session.handlers.onStateReceived) {
-          session.handlers.onStateReceived(m.payload);
+        var p = unwrapPayload(m);
+        if (session && !session.isHost && p && session.handlers.onStateReceived) {
+          stopJoinRetry();
+          session.handlers.onStateReceived(p);
         }
       });
 
       ch.on('broadcast', { event: 'hand' }, function(m) {
-        if (session && !session.isHost && m.payload && m.payload.to === session.myId) {
-          session.myHand = m.payload.hand;
-          session.myDrawn = m.payload.lastDrawn;
-          if (session.handlers.onHandReceived) session.handlers.onHandReceived(m.payload.hand, m.payload.lastDrawn);
+        var p = unwrapPayload(m);
+        if (session && !session.isHost && p && p.to === session.myId) {
+          session.myHand = p.hand;
+          session.myDrawn = p.lastDrawn;
+          if (session.handlers.onHandReceived) session.handlers.onHandReceived(p.hand, p.lastDrawn);
         }
       });
 
       ch.on('broadcast', { event: 'turn' }, function(m) {
-        if (session && !session.isHost && m.payload && m.payload.to === session.myId) {
-          if (session.handlers.onGuestTurn) session.handlers.onGuestTurn(m.payload);
+        var p = unwrapPayload(m);
+        if (session && !session.isHost && p && p.to === session.myId) {
+          if (session.handlers.onGuestTurn) session.handlers.onGuestTurn(p);
         }
       });
 
       ch.on('broadcast', { event: 'claim' }, function(m) {
-        if (session && !session.isHost && m.payload && m.payload.to === session.myId) {
-          if (session.handlers.onGuestClaim) session.handlers.onGuestClaim(m.payload);
+        var p = unwrapPayload(m);
+        if (session && !session.isHost && p && p.to === session.myId) {
+          if (session.handlers.onGuestClaim) session.handlers.onGuestClaim(p);
         }
       });
 
       ch.on('broadcast', { event: 'action' }, function(m) {
-        if (session && session.isHost && m.payload && session.handlers.onGuestAction) {
-          session.handlers.onGuestAction(m.payload);
+        var p = unwrapPayload(m);
+        if (session && session.isHost && p && session.handlers.onGuestAction) {
+          session.handlers.onGuestAction(p);
         }
       });
 
       ch.on('broadcast', { event: 'claim-answer' }, function(m) {
-        if (session && session.isHost && m.payload && session.handlers.onGuestClaimAnswer) {
-          session.handlers.onGuestClaimAnswer(m.payload);
+        var p = unwrapPayload(m);
+        if (session && session.isHost && p && session.handlers.onGuestClaimAnswer) {
+          session.handlers.onGuestClaimAnswer(p);
         }
       });
 
       ch.on('broadcast', { event: 'bye' }, function(m) {
-        if (session && session.isHost && m.payload && session.handlers.onGuestBye) {
-          session.handlers.onGuestBye(m.payload);
+        var p = unwrapPayload(m);
+        if (session && session.isHost && p && session.handlers.onGuestBye) {
+          session.handlers.onGuestBye(p);
         }
       });
 
       ch.on('broadcast', { event: 'chat' }, function(m) {
-        if (session && m.payload && session.handlers.onChatReceived) {
-          session.handlers.onChatReceived(m.payload);
+        var p = unwrapPayload(m);
+        if (session && p && session.handlers.onChatReceived) {
+          session.handlers.onChatReceived(p);
         }
       });
 
       ch.on('broadcast', { event: 'room-note' }, function(m) {
-        if (session && !session.isHost && m.payload && m.payload.to === session.myId) {
-          if (session.handlers.onToast) session.handlers.onToast(m.payload.text);
+        var p = unwrapPayload(m);
+        if (session && !session.isHost && p && p.to === session.myId) {
+          if (session.handlers.onToast) session.handlers.onToast(p.text);
         }
       });
 
@@ -211,8 +284,9 @@
             MahjongNetwork.broadcastLobby();
           } else {
             MahjongNetwork.send('join', { clientId: session.myId, name: session.myName });
+            startJoinRetry();
           }
-          if (session.handlers.onConnected) session.handlers.onConnected(asHost, code);
+          if (session.handlers.onConnected) session.handlers.onConnected(asHost, session.code);
           if (session.handlers.onChannelConnected) session.handlers.onChannelConnected();
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
           if (session.handlers.onChannelDisconnected) session.handlers.onChannelDisconnected();
@@ -268,11 +342,15 @@
           });
         });
         if (hostHere) {
+          var firstSight = !session.hostSeen;
           session.hostSeen = true;
           if (session.hostGoneTimer) {
             clearTimeout(session.hostGoneTimer);
             session.hostGoneTimer = null;
             if (session.handlers.onHostRestored) session.handlers.onHostRestored();
+          }
+          if (firstSight && session.mySeat < 0) {
+            MahjongNetwork.send('join', { clientId: session.myId, name: session.myName });
           }
         } else if (session.hostSeen && !session.hostGoneTimer) {
           if (session.handlers.onHostTemporaryGone) session.handlers.onHostTemporaryGone(60);
@@ -400,6 +478,7 @@
 
     leave: function() {
       if (session) {
+        stopJoinRetry();
         if (session.hostGoneTimer) {
           clearTimeout(session.hostGoneTimer);
           session.hostGoneTimer = null;

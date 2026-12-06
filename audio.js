@@ -19,10 +19,14 @@
 
   var sfxCache = {};
   var voiceCache = {};
+  var decodedBuffers = {};
+  var decodingPromises = {};
   var activeVoiceEl = null;
+  var activeVoiceSource = null;
   var bgmAudioEl = null;
   var bgmDuckTimer = null;
   var lastPlayedVoiceLog = [];
+  var sfxPrewarmed = false;
 
   var PHRASE_TABLE = [
     '快点出牌啊，花儿都谢了',
@@ -49,20 +53,99 @@
     ['海底捞月', 'pat_haidilaoyue']
   ];
 
-  /* ================= HTML5 Studio MP3 Engine ================= */
+  /* ================= Zero-Stutter Web Audio Buffer + Studio MP3 Engine ================= */
+  function loadAudioBuffer(url) {
+    if (decodedBuffers[url]) return Promise.resolve(decodedBuffers[url]);
+    if (decodingPromises[url]) return decodingPromises[url];
+    if (typeof fetch !== 'function') return Promise.resolve(null);
+    var ctx = getAudioContext();
+    if (!ctx || typeof ctx.decodeAudioData !== 'function') return Promise.resolve(null);
+
+    decodingPromises[url] = fetch(url)
+      .then(function(resp) {
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        return resp.arrayBuffer();
+      })
+      .then(function(arrBuf) {
+        return new Promise(function(resolve, reject) {
+          var p = ctx.decodeAudioData(arrBuf, resolve, reject);
+          if (p && typeof p.then === 'function') p.then(resolve, reject);
+        });
+      })
+      .then(function(audioBuf) {
+        decodedBuffers[url] = audioBuf;
+        delete decodingPromises[url];
+        return audioBuf;
+      })
+      .catch(function() {
+        delete decodingPromises[url];
+        return null;
+      });
+    return decodingPromises[url];
+  }
+
+  function playDecodedBuffer(buf, volume, asVoice) {
+    var ctx = getAudioContext();
+    if (!ctx || !buf) return false;
+    try {
+      if (asVoice && activeVoiceSource) {
+        try { activeVoiceSource.stop(); } catch (e) {}
+        activeVoiceSource = null;
+      }
+      var src = ctx.createBufferSource();
+      src.buffer = buf;
+      var gain = ctx.createGain();
+      gain.gain.value = Math.max(0, Math.min(1, volume == null ? 1.0 : volume));
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      if (asVoice) {
+        activeVoiceSource = src;
+        src.onended = function() {
+          if (activeVoiceSource === src) activeVoiceSource = null;
+        };
+      }
+      src.start(0);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function prewarmCoreSfx() {
+    if (sfxPrewarmed || typeof fetch !== 'function') return;
+    sfxPrewarmed = true;
+    var core = ['tile_click', 'tile_drop', 'tile_draw', 'button', 'chi', 'peng', 'gang'];
+    core.forEach(function(name) {
+      loadAudioBuffer('./audio/sfx/' + name + '.mp3');
+    });
+  }
+
   function playAudioFile(url, volume, poolMap, onFail) {
+    // 1. Fast path: already decoded in Web Audio RAM -> <1ms zero-GC playback!
+    if (decodedBuffers[url] && playDecodedBuffer(decodedBuffers[url], volume, false)) {
+      return true;
+    }
+
+    // 2. Kick off async Web Audio decode so all subsequent plays are instant
+    if (typeof fetch === 'function' && getAudioContext()) {
+      loadAudioBuffer(url).then(function(buf) {
+        if (!buf && onFail) onFail();
+      });
+    }
+
+    // 3. First-time immediate fallback using reused HTMLAudio element (NEVER cloneNode!)
     if (typeof Audio === 'undefined') {
       if (onFail) onFail();
       return false;
     }
     try {
-      var base = poolMap[url];
-      if (!base) {
-        base = new Audio(url);
-        base.preload = 'auto';
-        poolMap[url] = base;
+      var el = poolMap[url];
+      if (!el) {
+        el = new Audio(url);
+        el.preload = 'auto';
+        poolMap[url] = el;
       }
-      var el = base.cloneNode(true);
+      try { el.currentTime = 0; } catch (e) {}
       el.volume = Math.max(0, Math.min(1, volume == null ? 1.0 : volume));
       var p = el.play();
       if (p && typeof p.catch === 'function') {
@@ -86,13 +169,27 @@
 
     if (duckMs > 0) duckBgmTemporarily(duckMs);
 
+    if (activeVoiceEl) {
+      try { activeVoiceEl.pause(); activeVoiceEl.currentTime = 0; } catch (e) {}
+      activeVoiceEl = null;
+    }
+
+    // Fast path: decoded Web Audio buffer (zero decoder creation or hitching on Safari/Chrome!)
+    if (decodedBuffers[url] && playDecodedBuffer(decodedBuffers[url], volume, true)) {
+      return;
+    }
+    if (typeof fetch === 'function' && getAudioContext()) {
+      loadAudioBuffer(url);
+    }
+
     if (typeof Audio === 'undefined') {
       if (fallbackText) speakFallbackTTS(fallbackText, vIdx);
       return;
     }
     try {
-      if (activeVoiceEl) {
-        try { activeVoiceEl.pause(); activeVoiceEl.currentTime = 0; } catch (e) {}
+      if (activeVoiceSource) {
+        try { activeVoiceSource.stop(); } catch (e) {}
+        activeVoiceSource = null;
       }
       var el = voiceCache[url];
       if (!el) {
@@ -100,7 +197,7 @@
         el.preload = 'auto';
         voiceCache[url] = el;
       }
-      el.currentTime = 0;
+      try { el.currentTime = 0; } catch (e) {}
       el.volume = Math.max(0, Math.min(1, volume == null ? 1.0 : volume));
       activeVoiceEl = el;
       var p = el.play();
@@ -208,6 +305,7 @@
 
   function unlockAudio() {
     getAudioContext();
+    prewarmCoreSfx();
     if (!isBgmMuted) MahjongAudio.startBGM();
     if (typeof window !== 'undefined') {
       window.removeEventListener('touchstart', unlockAudio);
@@ -226,6 +324,7 @@
       try { localStorage.setItem('mj_muted', isMuted ? '1' : '0'); } catch (e) {}
       if (isMuted) {
         if (activeVoiceEl) { try { activeVoiceEl.pause(); } catch (e) {} }
+        if (activeVoiceSource) { try { activeVoiceSource.stop(); } catch (e) {} activeVoiceSource = null; }
         if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
           try { window.speechSynthesis.cancel(); } catch (e) {}
         }
@@ -236,8 +335,9 @@
     set voiceMuted(val) {
       isVoiceMuted = !!val;
       try { localStorage.setItem('mj_voice_muted', isVoiceMuted ? '1' : '0'); } catch (e) {}
-      if (isVoiceMuted && activeVoiceEl) {
-        try { activeVoiceEl.pause(); } catch (e) {}
+      if (isVoiceMuted) {
+        if (activeVoiceEl) { try { activeVoiceEl.pause(); } catch (e) {} }
+        if (activeVoiceSource) { try { activeVoiceSource.stop(); } catch (e) {} activeVoiceSource = null; }
       }
     },
 
